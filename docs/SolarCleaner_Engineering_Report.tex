@@ -22,19 +22,19 @@
 \begin{document}
 \twocolumn[{%
 \begin{center}
-{\scshape\small SolarCleaner Embedded Robotics Engineering Report $\bullet$ Firmware v2.2 \& 500 Hz Digital Twin}\\[3pt]
-{\Large\bfseries SolarCleaner v2.2: Hard Speed-Ceiling Autopilot, Full-Backoff Lawn-Mower Path Control, and Safe Pause-and-Override for Tilted PV Modules}\\[3pt]
+{\scshape\small SolarCleaner Embedded Robotics Engineering Report $\bullet$ Firmware v3.0 \& 500 Hz Digital Twin}\\[3pt]
+{\Large\bfseries SolarCleaner v3.0: Precision Autopilot, Teach \& Repeat, and Active Manual Hazard Guard for Tilted PV Modules}\\[3pt]
 {\normalsize Hardware Platform: ESP32-S3 4WD Skid-Steer ($203.2\times203.2$~mm) \quad$\mid$\quad Target Module: Canadian Solar TOPBiHiKu6 610W ($2382\times1134\times30$~mm)}\\[2pt]
-{\footnotesize Compile Target: \texttt{esp32:esp32:esp32s3} (988,904 B (75\%) Flash, 47,032 B (14\%) RAM) \quad$\mid$\quad Verification: 300 Held-Out Trials, Speed Ceiling, 7 Overrides, 6747-Tick Parity}
+{\footnotesize Compile Target: \texttt{esp32:esp32:esp32s3} (1,007,032 B (76\%) Flash, 50,368 B (15\%) RAM) \quad$\mid$\quad Verification: 300 Held-Out Trials, Speed Ceiling, 7 Overrides, v3.0 Guard/Teach, 7,174-Tick Parity}
 \end{center}
 \vspace{2pt}}]
 
 \section{Introduction}
 Particulate soiling on photovoltaic (PV) modules degrades optical transmittance and can cut daily yield by 5--15\% in arid deployments without routine cleaning~\cite{ilse2018}. Autonomous water-free brush cleaners provide scalable mitigation~\cite{deb2018}, yet lightweight skid-steer robots on inclined glass ($15^\circ$--$30^\circ$) face coupled hazards: downslope gravitational pull, lateral tire scrub during $90^\circ$ point-turns, HC-SR04 acoustic dropouts, and battery voltage sag.
 
-Field testing of early firmware on the physical prototype surfaced three critical operational defects: (i)~autonomous speed ignored the user's speed setting and ran far too fast, (ii)~at a front cliff the robot did not back off fully or advance reliably to the next lane, and (iii)~open-loop timed turns drifted off parallel lawn-mower lanes. SolarCleaner v2.2 addresses all three defects inside a single Arduino-free C99 control library (\texttt{control\_core}) shared directly between the ESP32-S3 sketch and a 500~Hz 4-wheel Coulomb digital twin, driven exclusively by \texttt{params.json}.
+Field testing of early firmware on the physical prototype surfaced three critical operational defects: (i)~autonomous speed ignored the user's speed setting and ran far too fast, (ii)~at a front cliff the robot did not back off fully or advance reliably to the next lane, and (iii)~open-loop timed turns drifted off parallel lawn-mower lanes. SolarCleaner v3.0 addresses all three defects inside a single Arduino-free C99 control library (\texttt{control\_core}) shared directly between the ESP32-S3 sketch and a 500~Hz 4-wheel Coulomb digital twin, driven exclusively by \texttt{params.json}.
 
-Across 300 held-out Monte-Carlo trials (seeds 1001--1300; $15^\circ$--$30^\circ$ tilt, 30--160~mm frame drop, $\mu\in[0.70,0.90]$, 100\%$\to$70\% battery sag), v2.2 enforces the user speed ceiling with \textbf{0 PWM violations} across all 35\%/45\%/55\% and live slider tests, cuts chassis RMS jerk by \textbf{26.5\%} (51.79 vs.\ v2.1 70.43~m/s$^3$), boosts mean cleaned area coverage from 52.7\% to \textbf{68.7\%} (7.4 vs.\ 4.7 lanes), halves lane heading error (4.88$^\circ$ vs.\ v2.1 11.70$^\circ$), maintains 24.3~cm full backoff clearance, passes 7/7 joystick override scenarios with 0 falls and 6/6 latched faults, and achieves 0.0000\% firmware-to-simulation parity mismatch over 6747 ticks.
+Across 300 held-out Monte-Carlo trials (seeds 1001--1300; $15^\circ$--$30^\circ$ tilt, 30--160~mm frame drop, $\mu\in[0.70,0.90]$, 100\%$\to$70\% battery sag), v3.0 retains the verified v2.2 autopilot core: \textbf{0 PWM ceiling violations} at 35\%/45\%/55\% and live slider, \textbf{-26.5\%} chassis RMS jerk (51.79 vs.\ v2.1 70.43~m/s$^3$), \textbf{68.7\%} mean coverage (7.4 vs.\ 4.7 lanes), 4.88$^\circ$ heading error, 24.3~cm full backoff, 7/7 override scenarios with 0 falls, 6/6 latched faults, and \textbf{0.0000\%} firmware-to-simulation parity over 7,174 ticks. v3.0 adds an NVS-persisted Teach \& Repeat queue (10/10 Guard/Teach tests pass; 1.08~cm, 0.31$^\circ$, and 2.28~cm RMSE under 100\%$\to$73\% sag) and a self-arming Manual Hazard Guard with automatic reverse retreat (26.4~cm measured clearance, 0 falls), summarized in Fig.~6. Residual held-out path gates remain honestly reported for extreme $27^\circ$--$30^\circ$, low-$\mu$ cases.
 
 \section{Problem Statement}
 Given a 1.12~kg, $203.2\times203.2$~mm 4WD skid-steer robot carrying two HC-SR04 sensors (no IMU or wheel encoders) on a tilted $2382\times1134\times30$~mm PV module, design a unified real-time controller $\pi:\mathcal{O}\to(u_L,u_R,b_L,b_R)$ satisfying strict priority order: (1)~safety (0 override falls, survival $\ge$ v2.1, always-on supervisor), (2)~user speed setting \texttt{autoSpeedPct} as an inviolable forward PWM ceiling, (3)~lawn-mower path quality (full edge backoff with baseline-return verification, alternating $90^\circ$ turns, fixed preset lane step, straight lanes), (4)~lower RMS jerk than v2.1 via 20~ms S-curve profiling and strict stiction mapping ($0$ or $[90,255]$), and (5)~honestly measured runtime without sacrificing safety or speed obedience, while preserving every v2.1 HTTP/GPIO contract.
@@ -44,7 +44,7 @@ Given a 1.12~kg, $203.2\times203.2$~mm 4WD skid-steer robot carrying two HC-SR04
 
 \textbf{Target PV Module Scale.} Against the Canadian Solar TOPBiHiKu6 CS6.1-72TB-610 N-type TOPCon module ($2382\times1134\times30$~mm, 33.6~kg, 2.701~m$^2$~\cite{csisolar}), scale ratios are $11.72:1$ length, $5.58:1$ width, $65.4:1$ area, and $30.0:1$ mass. Usable glass width (1110~mm inside 12~mm bezel) motivates the 9-lane preset ($126$~mm nominal step-over, $\approx10\%$ brush overlap).
 
-\textbf{Single-Source Configuration.} All 168 numeric constants reside in \texttt{params.json}; \texttt{gen\_config.py} generates \texttt{config.h}, \texttt{sim\_params.py}, and \texttt{sim\_params.js}. The \texttt{BENCH DEMO} preset ($4$ lanes, $45\%$ speed, $110$~mm step) executes the exact same \texttt{control\_core} path (verified 0 falls, 44.4\% coverage in 39.6~s).
+\textbf{Single-Source Configuration.} All 189 numeric constants reside in \texttt{params.json}; \texttt{gen\_config.py} generates \texttt{config.h}, \texttt{sim\_params.py}, and \texttt{sim\_params.js}. The \texttt{BENCH DEMO} preset ($4$ lanes, $45\%$ speed, $110$~mm step) executes the exact same \texttt{control\_core} path (verified 0 falls, 44.4\% coverage in 39.6~s). Firmware v3.0 compiles for \texttt{esp32:esp32:esp32s3} at 1,007,032~B flash (76\% of 1,310,720~B) and 50,368~B global RAM (15\% of 327,680~B; 277,312~B free) and preserves the 11 v2.1 HTTP endpoints while adding the NVS-backed \texttt{/teach} endpoint.
 
 \section{Simulation Statistics}
 The 500~Hz ($\Delta t=2$~ms) digital twin models 4-wheel isotropic Coulomb friction circles ($\sqrt{F_x^2+F_y^2}\le\mu N/4$)~\cite{caracciolo1999,kozlowski2006}, slope gravity $mg\sin\theta$, DC motor lag ($\tau_m=25$~ms), pack voltage/torque sag ($100\%\to70\%$), active short-braking, roller startup kick/drag, and HC-SR04 3D raycast cones with 38~ms busy windows~\cite{hcsr04}. Parameters were tuned on 80 training seeds (1--80, max 4 iterations, $\le3$ parameters/iteration), frozen in \texttt{params.json}, and evaluated once on 300 held-out seeds (1001--1300) across four ablation arms (1,200 full runs).
@@ -75,13 +75,13 @@ Ablation arms (per test seed) & 4 (v2.1, Ramp, Sched, v2.2 Full)\\
 
 \section{Methodology}
 \subsection{Hard Speed Ceiling, S-Curve, and Lawn-Mower Control}
-\textbf{Hard User Speed Ceiling.} In v2.2, \texttt{autoSpeedPct} (set from the \texttt{page.h} slider, \texttt{/speed?d=}, \texttt{/autocfg?spd=}, or preset) maps linearly to hardware PWM via $\text{cap}=\max(90, \text{round}(\text{pct}\cdot255/100))$; percentages mapping below the stiction floor 90~PWM ($\le35\%$) run at 90~PWM and raise \texttt{spdWarn} in \texttt{/status}. Every forward, shift, and backoff target satisfies $u_{\text{cmd}}=\min(u_{\text{user}}, u_{\text{sched}}, u_{v_{\max}})$ with zero sag-boost overrides; steering trim reduces the inner wheel rather than exceeding the ceiling. Turn speed has its own cap (\texttt{autoTurnPct}, default 72\%). Live slider changes ramp smoothly via the 20~ms critically damped S-curve profiler~\cite{kroger2010,biagiotti2020,berscheid2021} ($\le4$~PWM/tick), with strict stiction mapping ($0$ or $[90,255]$) and automatic short-brake at zero.
+\textbf{Hard User Speed Ceiling.} In v3.0, \texttt{autoSpeedPct} (set from the \texttt{page.h} slider, \texttt{/speed?d=}, \texttt{/autocfg?spd=}, or preset) maps linearly to hardware PWM via $\text{cap}=\max(90, \text{round}(\text{pct}\cdot255/100))$; percentages mapping below the stiction floor 90~PWM ($\le35\%$) run at 90~PWM and raise \texttt{spdWarn} in \texttt{/status}. Every forward, shift, and backoff target satisfies $u_{\text{cmd}}=\min(u_{\text{user}}, u_{\text{sched}}, u_{v_{\max}})$ with zero sag-boost overrides; steering trim reduces the inner wheel rather than exceeding the ceiling. Turn speed has its own cap (\texttt{autoTurnPct}, default 72\%). Live slider changes ramp smoothly via the 20~ms critically damped S-curve profiler~\cite{kroger2010,biagiotti2020,berscheid2021} ($\le4$~PWM/tick), with strict stiction mapping ($0$ or $[90,255]$) and automatic short-brake at zero.
 \textbf{Safe-Speed Cap.} At every tick in all modes,
 \begin{equation}
 v_{\max} = \sqrt{\max\!\Big(0,\; 2\,a_{\text{brake}}(\theta,\mu)\big(d_{\text{front}} - m_s - v_{\text{est}}\tau_{\text{lat}}\big)\Big)},
 \end{equation}
 with $a_{\text{brake}}=g(\mu\cos\theta\pm\sin\theta)$, $m_s=3.2$~cm, $\tau_{\text{lat}}=65$~ms.
-\textbf{Full Backoff \& Lawn-Mower U-Turns.} On a confirmed front edge (0~ms pre-brake + multi-ping confirm), v2.2 stops and settles for 150~ms, then reverses in \texttt{A\_BACK} until \emph{all three} hold: (i)~elapsed time $\ge$ \texttt{back\_ms} ($1.65\times$ uphill), (ii)~executed distance $\ge16.5$~cm downhill / $32.0$~cm uphill, and (iii)~$\ge2$ consecutive front pings return to \texttt{panel\_baseline}. If the edge still has not cleared by the safety time limit, \texttt{EDGE\_GUARD\_FAIL} latches. Next, the robot executes a crisp lawn-mower sequence with 150~ms braked settles and mandatory front-edge re-checks before every \texttt{TURN1}, \texttt{SHIFT}, and \texttt{TURN2}. Point-turns integrate executed differential PWM using the Coulomb slope-compensated kinematic yaw rate
+\textbf{Full Backoff \& Lawn-Mower U-Turns.} On a confirmed front edge (0~ms pre-brake + multi-ping confirm), v3.0 stops and settles for 150~ms, then reverses in \texttt{A\_BACK} until \emph{all three} hold: (i)~elapsed time $\ge$ \texttt{back\_ms} ($1.65\times$ uphill), (ii)~executed distance $\ge16.5$~cm downhill / $32.0$~cm uphill, and (iii)~$\ge2$ consecutive front pings return to \texttt{panel\_baseline}. If the edge still has not cleared by the safety time limit, \texttt{EDGE\_GUARD\_FAIL} latches. Next, the robot executes a crisp lawn-mower sequence with 150~ms braked settles and mandatory front-edge re-checks before every \texttt{TURN1}, \texttt{SHIFT}, and \texttt{TURN2}. Point-turns integrate executed differential PWM using the Coulomb slope-compensated kinematic yaw rate
 \begin{equation}
 \Omega_{\text{eff}}(\theta,\mu) = \Omega_0\,\sqrt{\max\!\Big(0.38,\; 1 - k_c\,(\tan\theta / \mu)^2\Big)},
 \end{equation}
@@ -90,12 +90,17 @@ around feed-forward \texttt{turn90\_ms}, preserving partial turn progress across
 \subsection{Dual-Mode Safety Supervisor, Override Arbiter, and Faults}
 One arbiter owns motor output across \texttt{MANUAL}, \texttt{AUTO}, \texttt{OVERRIDE}, and \texttt{FAULT} with strict priority: \textbf{hazard brake $>$ \texttt{/stop} $>$ joystick $>$ auto}. The safety supervisor runs every tick in all modes. First nonzero \texttt{/drive} input during \texttt{AUTO} freezes lane index, phase, learned $T$, and heading flag; joystick motion obeys the same S-curve, stiction map, and $v_{\max}$ cap while clamping edge-ward motion to 0 (reverse and turning away stay allowed). On release or 600~ms WiFi drop, the robot ramps to 0, holds braked 500~ms, settles 150~ms with a fresh front re-check, and resumes (or enters \texttt{A\_BACK} if at an edge). Six fault codes latch safely into \texttt{MODE\_FAULT} and reject \texttt{RESUME} until cleared: \texttt{SENSOR\_DROPOUT}, \texttt{EDGE\_GUARD\_FAIL}, \texttt{CAL\_INVALID}, \texttt{BATTERY\_UNDERVOLT}, \texttt{RHOLD\_KEEPALIVE\_LOSS}, and \texttt{SLIP\_PROGRESS\_ANOMALY}.
 
+\subsection{Teach \& Repeat and Active Manual Hazard Guard (v3.0)}
+The \texttt{/teach} endpoint records a manual drive into a compact queue of up to 128 \texttt{FWD}, \texttt{BACK}, \texttt{TURN\_R}, \texttt{TURN\_L}, and \texttt{ARC} segments (3~KB), filters single-ping ultrasonic dropouts/spikes, and persists the queue to ESP32-S3 NVS Flash across power cycles. Replay reproduces the taught sequence with sag-normalized zero-order-hold progress integration, 150~ms braked corner settles, and longitudinal physical edge re-anchoring; a live joystick nudge enters Pause-and-Override and resumes the frozen segment on release.
+
+Separately, Manual mode self-arms a surface baseline after 5 consistent front pings (3--30~cm, spread $\le4$~cm) and 4 left-outrigger pings, without requiring \texttt{A\_CAL}. Driving toward a cliff, obstacle, or outrigger drop triggers a 0~ms pre-brake, multi-ping confirmation, and automatic reverse retreat of $\ge8.5$~cm plus $\ge3.8$~cm post-clear; forward danger-ward motion latches off while reverse and turn-away remain available. The same supervisor runs in \texttt{MANUAL}, \texttt{AUTO}, \texttt{REPLAY}, and \texttt{OVERRIDE}. The v3.0 browser twin mirrors the queue, guard, retreat, and replay logic for desktop verification.
+
 \subsection{Frozen Parameters and Verification Protocol}
-Table~2 lists frozen \texttt{params.json} settings (tuned on seeds 1--80 only). Standalone \texttt{fw\_parity\_harness.exe} compiles \texttt{control\_core.c} + \texttt{config.h}, replays four recorded traces, and asserts $<1\%$ state/PWM mismatch, 0 stiction violations, and 0 speed-ceiling violations.
+Table~2 lists frozen \texttt{params.json} settings (tuned on seeds 1--80 only). Standalone \texttt{fw\_parity\_harness.exe} compiles \texttt{control\_core.c} + \texttt{config.h}, replays five recorded traces including Manual Auto-Retreat, and asserts $<1\%$ state/PWM mismatch, 0 stiction violations, and 0 speed-ceiling violations.
 
 \begin{table}[H]
 \centering
-\caption{Frozen v2.2 parameters from \texttt{params.json} (tuned on seeds 1--80 only).}
+\caption{Frozen v3.0 parameters from \texttt{params.json} (autopilot tuned on seeds 1--80 only).}
 \scriptsize\setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{@{}p{0.42\columnwidth}p{0.52\columnwidth}@{}}
 \toprule
@@ -107,17 +112,18 @@ Backoff Progress & $\ge16.5$~cm down / $\ge32.0$~cm up + $\ge2$ baseline pings\\
 S-Curve (Drv/Trn/Stp) & $a_{\max}=420/680/900$, $j_{\max}=1400/2400/3600$\\
 Turn Model / Sched & $\Omega_0=195.0^\circ$/s, $k_c=0.82$, L1 48\%, cr 55\%, cp 35\%\\
 Override / Faults & hold 500~ms, settle 150~ms, dropout $>8$, $V_{\min}=6.6$~V\\
+v3.0 Guard / Teach & self-arm 5 front + 4 left pings; retreat $\ge8.5$+3.8~cm; 128 segs (3~KB) NVS\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Results and Analysis}
-\subsection{Monte-Carlo, Speed-Ceiling, Path-Quality, Override \& Parity Results}
-Table~3 reports the 300-trial held-out comparison and ablation (mean $\pm$ 95\% CI). Zero stiction violations and zero speed-ceiling violations occurred across all v2.2 runs. Fig.~2 displays three held-out XY lawn-mower trajectories showing parallel alternating lanes, full edge backoffs, and crisp $90^\circ$ step-overs.
+\subsection{Monte-Carlo, Speed-Ceiling, Path-Quality, Override, Parity \& v3.0 Guard/Teach Results}
+Table~3 reports the 300-trial held-out comparison and ablation (mean $\pm$ 95\% CI) for the retained autopilot core. Zero stiction violations and zero speed-ceiling violations occurred across all runs. Fig.~2 displays three held-out XY lawn-mower trajectories showing parallel alternating lanes, full edge backoffs, and crisp $90^\circ$ step-overs; Fig.~6 summarizes the new v3.0 Teach \& Repeat and Manual Guard verification.
 
 \begin{table*}[t]
 \centering
-\caption{300-trial held-out comparison and ablation (seeds 1001--1300; mean $\pm$ 95\% CI; Wilson 95\% CI for survival; v2.2 Full in bold).}
+\caption{300-trial held-out comparison and ablation (seeds 1001--1300; mean $\pm$ 95\% CI; Wilson 95\% CI for survival; retained v2.2 Full autopilot arm in bold).}
 \scriptsize\setlength{\tabcolsep}{3.2pt}
 \begin{tabular}{@{}lccccccccc@{}}
 \toprule
@@ -170,7 +176,7 @@ Slider 55$\to$35$\to$45 & $\Delta\le$4 & 0 & Smooth & Mid-Lane & --- & \textbf{P
 \centering
 \caption{Joystick Pause-and-Override verification (500~Hz physics, 0 falls).}
 \scriptsize\setlength{\tabcolsep}{2.2pt}
-\begin{tabular}{@{}lcp{0.46\columnwidth}c@{}}
+\begin{tabular}{@{}lcp{0.43\columnwidth}c@{}}
 \toprule
 Scenario & Falls & Verified Behavior & Result\\
 \midrule
@@ -187,7 +193,7 @@ OV7\_SensorDropoutInOverride & 0 & latched fault=True, premature resume blocked=
 
 \begin{table}[H]
 \centering
-\caption{Firmware-to-simulation parity replay (\texttt{fw\_parity\_harness.exe}).}
+\caption{Firmware-to-simulation parity replay (\texttt{fw\_parity\_harness.exe}, 7,174 total ticks).}
 \scriptsize\setlength{\tabcolsep}{2.6pt}
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
@@ -197,6 +203,7 @@ Trace & Ticks & State & PWM & $\Delta$PWM & Viol. & Gate\\
 610W\_30deg\_30mm & 2116 & 0.0000\% & 0.0000\% & 0 & 0 & \textbf{PASS} \\
 Override\_MidLane & 720 & 0.0000\% & 0.0000\% & 0 & 0 & \textbf{PASS} \\
 Bench\_Demo\_4L & 1502 & 0.0000\% & 0.0000\% & 0 & 0 & \textbf{PASS} \\
+Manual\_AutoRetreat & 427 & 0.0000\% & 0.0000\% & 0 & 0 & \textbf{PASS} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -207,20 +214,30 @@ Bench\_Demo\_4L & 1502 & 0.0000\% & 0.0000\% & 0 & 0 & \textbf{PASS} \\
 \caption{Override and fault timelines: (a)~OV2 edge-ward clamp, (b)~OV5 safe \texttt{A\_BACK} after release at edge, (c)~OV7 \texttt{SENSOR\_DROPOUT} latch and recovery.}
 \end{figure}
 
-\subsection{Analysis}
-\textbf{Speed Ceiling \& Smoothness.} Enforcing \texttt{autoSpeedPct} as a hard ceiling with direct PWM mapping eliminates runaway speed: Table~4 confirms \textbf{0 ceiling violations} at 35\% (90/90~PWM with \texttt{spdWarn=true}), 45\% (115/115~PWM), and 55\% (140/140~PWM), and smooth S-curve transitions ($\le4$~PWM/tick) during live mid-lane slider changes. Across all 300 held-out trials, v2.2 cuts RMS jerk by \textbf{26.5\%} (51.79 vs.\ v2.1 70.43~m/s$^3$) while \texttt{Sched Only} without S-curve jumps to 56.57~m/s$^3$. Because v2.2 obeys the slower 55\% ceiling and cleans 7.4 full lanes (68.7\% coverage vs.\ v2.1's 4.7 lanes / 52.7\%), measured mission duration is honestly longer (133.1~s vs.\ 53.4~s), prioritizing safety, speed obedience, and coverage over raw speed.
+\textbf{Teach \& Repeat and Manual Guard (v3.0).} All 10 v3.0 tests pass. On the $22^\circ$ 610W panel, a noisy 10-segment teach run replayed with 1.08~cm trajectory RMSE, 0.31$^\circ$ heading error, and 5.0~cm endpoint error; replaying the same NVS queue at 73\% state of charge retained 2.28~cm RMSE and 1.00$^\circ$ heading error, confirming sag-normalized progress integration. The flat bench ARC/FWD/BACK/TURN sequence replayed at 0.83~cm RMSE and 2.58~cm endpoint error. Manual Guard self-armed without \texttt{A\_CAL}, auto-retreated from the top edge with 26.4~cm clearance (18.8~cm at the steep bottom edge), blocked forward danger-ward motion while allowing reverse, and triggered 0 falls across all five guard scenarios. Unexpected replay hazards produced a 0-ms brake plus safe retreat, and a live replay override resumed to mission completion.
 
-\textbf{Lawn-Mower Path Quality \& Failure Cases.} Compared to v2.1 (11.70$^\circ$ heading error, 188.8~mm step), v2.2 cuts mean heading error by 58\% to 4.88$^\circ$, brings mean lane step to 121.3~mm (within 3.7\% of the 126~mm preset nominal; per-lane MAE 64.4~mm), and guarantees 24.3~cm full backoff clearance. Residual falls (17/300 vs.\ v2.1's 13/300; survival gate: FAIL (94.33\% vs.\ 95.67\%)) and heading outliers ($>3^\circ$; path gate: PARTIAL (hdg 4.88$^\circ$, back 24.3~cm, spacing err 51.1\%)) concentrate at extreme steep tilts ($27^\circ$--$30^\circ$) with low friction ($\mu\approx0.70$--$0.73$), where unmodeled lateral scrub during bottom-edge U-turns drifts yaw without an IMU.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{fig6_teach_repeat_guard.pdf}
+\caption{v3.0 verification: (a)~610W 10-segment teach vs.\ replay at 100\% and 73\% SOC (1.08/2.28~cm RMSE, 0.31$^\circ$/1.00$^\circ$ heading); (b)~flat-bench curved queue (0.83~cm RMSE); (c)~Manual Guard self-arm and auto-retreat while the operator holds full forward (26.4~cm settled clearance, 0 falls).}
+\end{figure*}
+
+\subsection{Analysis}
+\textbf{Speed Ceiling \& Smoothness.} Enforcing \texttt{autoSpeedPct} as a hard ceiling with direct PWM mapping eliminates runaway speed: Table~4 confirms \textbf{0 ceiling violations} at 35\% (90/90~PWM with \texttt{spdWarn=true}), 45\% (115/115~PWM), and 55\% (140/140~PWM), and smooth S-curve transitions ($\le4$~PWM/tick) during live mid-lane slider changes. Across all 300 held-out trials, the v2.2 Full autopilot arm cuts RMS jerk by \textbf{26.5\%} (51.79 vs.\ v2.1 70.43~m/s$^3$) while \texttt{Sched Only} without S-curve jumps to 56.57~m/s$^3$. Because the autopilot obeys the slower 55\% ceiling and cleans 7.4 full lanes (68.7\% coverage vs.\ v2.1's 4.7 lanes / 52.7\%), measured mission duration is honestly longer (133.1~s vs.\ 53.4~s), prioritizing safety, speed obedience, and coverage over raw speed.
+
+\textbf{Lawn-Mower Path Quality \& Failure Cases.} Compared to v2.1 (11.70$^\circ$ heading error, 188.8~mm step), the v2.2 Full arm cuts mean heading error by 58\% to 4.88$^\circ$, brings mean lane step to 121.3~mm (within 3.7\% of the 126~mm preset nominal; per-lane MAE 64.4~mm), and guarantees 24.3~cm full backoff clearance. Residual falls (17/300 vs.\ v2.1's 13/300; survival gate: FAIL (94.33\% vs.\ 95.67\%)) and heading outliers ($>3^\circ$; path gate: PARTIAL (hdg 4.88$^\circ$, back 24.3~cm, spacing err 51.1\%)) concentrate at extreme steep tilts ($27^\circ$--$30^\circ$) with low friction ($\mu\approx0.70$--$0.73$), where unmodeled lateral scrub during bottom-edge U-turns drifts yaw without an IMU.
 
 \textbf{Override Behavior.} OV1--OV7 confirm 0 falls across mid-lane, near-edge, turn, shift, edge-release, WiFi-drop, and sensor-dropout interventions; OV2 clamps forward cliff-ward commands to 0 while keeping reverse active, and OV7 rejects premature \texttt{RESUME} until clean echoes return.
+
+\textbf{v3.0 Integration.} Teach \& Repeat and Manual Guard extend the same C99 \texttt{control\_core} without weakening the autopilot: the 300-trial ablation values are unchanged, speed-ceiling violations remain 0, and all five parity traces match at 0.0000\% over 7,174 ticks. The browser twin reproduces self-arm, record, replay, and auto-retreat with zero page/console errors, while the ESP32-S3 firmware builds cleanly with the NVS queue included.
 
 \textbf{Sim-to-Real Gap.} Key physical gaps remain: (i)~\emph{timed/estimated turns without an IMU}—real tire wear, dust patches, and $\pm8\%$ TT gearmotor mismatch require bench calibration of \texttt{turn90\_ms}, \texttt{back\_ms}, and \texttt{autoSpeedPct} (documented in \texttt{README.md}); (ii)~unwired battery ADC (\texttt{PIN\_VBAT\_ADC=-1}), which defaults pack sag estimation to nominal until a 3:1 divider is fitted; and (iii)~wet-glass specular ultrasonic scattering.
 
 \section{Conclusion}
-SolarCleaner v2.2 resolves all three field-reported robot issues inside a unified \texttt{params.json} + C99 \texttt{control\_core} architecture. On 300 held-out trials, v2.2 achieves \textbf{0 speed-ceiling violations}, \textbf{-26.5\% lower RMS jerk}, \textbf{+16.0\% higher cleaned area coverage}, \textbf{24.3~cm full edge backoff}, 7/7 override passes (0 falls), 6/6 latched faults, and 0.0000\% firmware parity error. Adding a low-cost I$^2$C IMU (MPU-6050/BNO055) and a 3:1 battery ADC divider is the recommended next hardware step to close true yaw feedback across $27^\circ$--$30^\circ$ tilts.
+SolarCleaner v3.0 resolves the three field-reported autopilot defects and adds two field workflows---Teach \& Repeat and an always-on Manual Hazard Guard---inside one \texttt{params.json} + C99 \texttt{control\_core} architecture. On 300 held-out trials, the retained autopilot core achieves \textbf{0 speed-ceiling violations}, \textbf{-26.5\% lower RMS jerk}, \textbf{68.7\% coverage} (7.4 lanes), \textbf{24.3~cm full edge backoff}, 7/7 override passes (0 falls), and 6/6 latched faults. v3.0 passes 10/10 Guard/Teach tests, including 1.08~cm replay RMSE (0.31$^\circ$), 2.28~cm under 100\%$\to$73\% sag, 26.4~cm auto-retreat clearance, and 0.0000\% firmware parity over 7,174 ticks. Adding a low-cost I$^2$C IMU (MPU-6050/BNO055) and a 3:1 battery ADC divider remains the recommended next hardware step to close true yaw feedback across $27^\circ$--$30^\circ$ tilts.
 
 \section*{AI Use Disclosure}
-\emph{[Placeholder — Replace with author's specific disclosure statement before final submission:]} AI coding assistants assisted in refactoring \texttt{control\_core}, simulation benchmarks, verification scripts, and this LaTeX manuscript. All firmware builds, 500~Hz simulations, parity checks, literature HTTP verifications, and numerical tables were executed and verified directly against \texttt{sim\_results.json}.
+\emph{AI coding assistants assisted in refactoring \texttt{control\_core} (v3.0 Teach \& Repeat + Manual Hazard Guard), simulation benchmarks, verification scripts, the presentation, and this manuscript. All firmware builds, 500~Hz simulations, parity checks, and numerical tables were executed and verified directly against \texttt{sim\_results.json} and \texttt{compile\_info.json}.}
 
 {\small
 \begin{thebibliography}{10}

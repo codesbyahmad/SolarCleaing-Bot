@@ -53,7 +53,7 @@ SolarCleaner/
 ├── docs/
 │   ├── SolarCleaner_Engineering_Report.tex  # IEEE two-column LaTeX source (v3.0)
 │   ├── SolarCleaner_Engineering_Report.pdf  # Compiled engineering report (v3.0)
-│   └── SolarCleaner_Presentation.pptx       # 12-slide executive engineering deck (v3.0)
+│   └── SolarCleaner_Presentation.pptx       # 13-slide executive engineering deck (v3.0)
 └── v2.1_backup/              # Untouched archive of original v2.1 files
 ```
 
