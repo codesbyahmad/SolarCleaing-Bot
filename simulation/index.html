@@ -145,7 +145,43 @@ canvas#scopeCanvas{
 .legend{display:flex; gap:12px; flex-wrap:wrap; font-size:10.5px; color:var(--mut)}
 .legend span::before{content:''; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px}
 .l-f::before{background:#2dd4bf} .l-e::before{background:#f87171} .l-b::before{background:#fbbf24}
+
+html[data-theme="light"]{
+  --bg:#F4F3EF;
+  --card:#FAF9F6;
+  --card2:#EFECE6;
+  --line:#DDD9D2;
+  --txt:#1E242B;
+  --mut:#5C6470;
+}
+html[data-theme="light"] body{ background:#F4F3EF; color:#1E242B; background-image:none; }
+html[data-theme="light"] header{ background:rgba(250,249,246,.92); }
+html[data-theme="light"] .panel{ background:linear-gradient(180deg,#FAF9F6,#EFECE6); }
+html[data-theme="light"] input[type=range]{ background:#EFECE6; color:#1E242B; }
+html[data-theme="light"] .scale-box{ background:#EFECE6; color:#1E242B; }
+html[data-theme="light"] .sim-stage{ background:#F4F3EF; }
+html[data-theme="light"] .canvas-shell{ background:#F4F3EF; }
+html[data-theme="light"] canvas#simCanvas{ background:#F4F3EF; }
+html[data-theme="light"] canvas#scopeCanvas{ background:#F7F6F2; }
+html[data-theme="light"] .vp-hud{ background:rgba(250,249,246,.92); }
+html[data-theme="light"] .kpi{ background:#FAF9F6; }
+html[data-theme="light"] .logbox{ background:#FAF9F6; color:#272C33; }
+html[data-theme="light"] body::after{
+  content:""; position:fixed; inset:0; pointer-events:none; opacity:.025; z-index:9999;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
 </style>
+<script>
+(function(){
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme(){
+    document.documentElement.setAttribute('data-theme', mq.matches ? 'dark' : 'light');
+  }
+  applyTheme();
+  if (mq.addEventListener) mq.addEventListener('change', applyTheme);
+  else if (mq.addListener) mq.addListener(applyTheme);
+})();
+</script>
 </head>
 <body>
 
@@ -246,14 +282,15 @@ canvas#scopeCanvas{
       <div class="vp-hud" role="toolbar" aria-label="Viewport zoom and pan controls">
         <button class="vp-btn" type="button" id="vpZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
         <button class="vp-btn" type="button" id="vpZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
-        <button class="vp-btn vp-zoom" type="button" id="vpZoomReset" title="Reset view to 100% (0)" aria-label="Reset view to 100 percent"><span id="zoomPct">100%</span></button>
+        <span id="vpZoomPct" class="vp-zoom" title="Live zoom level"><span id="zoomPct">100%</span></span>
         <span class="vp-sep"></span>
-        <button class="vp-btn vp-fit" type="button" id="vpFitPanel" title="Fit the PV module to the viewport" aria-label="Fit panel">Fit Panel</button>
+        <button class="vp-btn" type="button" id="vpFollowRobot" title="Follow Robot (F)" aria-label="Follow robot" aria-pressed="false">Follow Robot</button>
+        <button class="vp-btn vp-fit" type="button" id="vpFitPanel" title="Fit panel (0)" aria-label="Fit panel">Fit Panel</button>
       </div>
     </div>
     <div class="stage-bar">
       <div>Mode: <span class="badge ok" id="bdgMode">MANUAL</span> &nbsp; State: <span class="badge ok" id="bdgPhase">IDLE</span> &nbsp; Guard: <span class="badge" id="bdgGuard">STANDBY</span> &nbsp; Roller: <span class="badge" id="bdgRoller">OFF</span> &nbsp; H-Bridge: <span class="badge" id="bdgBrake">BRAKE</span></div>
-      <div><b>WASD</b> Drive / Override · <b>T</b> Rec · <b>P</b> Replay · <b>Click</b> Obstacle · <b>Mouse Wheel</b> / <b>+</b>–<b>0</b> Zoom · <b>Drag</b> Pan · <b>R</b> Roller · <b>Space</b> /stop</div>
+      <div><b>WASD</b> Drive / Override · <b>T</b> Rec · <b>P</b> Replay · <b>Click</b> Obstacle · <b>Mouse Wheel</b> / <b>+</b>–<b>−</b> Zoom · <b>0</b> Fit Panel · <b>F</b> Follow Robot · <b>Drag</b> Pan · <b>R</b> Roller · <b>Space</b> /stop</div>
     </div>
   </section>
 
@@ -304,6 +341,17 @@ let dustCanvas = null, dustCanvasCtx = null, dustDirty = true, dustNoise = null;
 let dustTexture = null, dustMask = null, dustMaskCtx = null;
 const DUST_SUPERSAMPLE = 6;
 let lastZoomLabel = '';
+let followMode = false;
+const FOLLOW_LERP = 0.12;
+
+function setFollowMode(enabled){
+  followMode = enabled;
+  const btn = $('vpFollowRobot');
+  if (btn) btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+}
+function toggleFollowMode(){
+  setFollowMode(!followMode);
+}
 
 // Physical constants matching verified hardware photos & SolarCleaner.ino
 const GRAVITY = 9.81;
@@ -539,6 +587,11 @@ function updateCamera(dt){
   if (Math.abs(camera.zoom - camTarget.zoom) < 0.0004) camera.zoom = camTarget.zoom;
   if (Math.abs(camera.cx - camTarget.cx) < 0.01) camera.cx = camTarget.cx;
   if (Math.abs(camera.cy - camTarget.cy) < 0.01) camera.cy = camTarget.cy;
+  if (followMode){
+    camTarget.cx += (robot.x - camTarget.cx) * FOLLOW_LERP;
+    camTarget.cy += (robot.y - camTarget.cy) * FOLLOW_LERP;
+    clampCamTarget();
+  }
   updateZoomHud();
 }
 
@@ -2570,6 +2623,7 @@ canvas.addEventListener('pointermove', e => {
   if (!panState || e.pointerId !== panState.id) return;
   if (Math.hypot(e.clientX - panState.startX, e.clientY - panState.startY) > 3) panState.moved = true;
   if (panState.moved){
+    setFollowMode(false);
     const rect = canvas.getBoundingClientRect();
     const dx = (e.clientX - panState.x) * (viewW / Math.max(1, rect.width));
     const dy = (e.clientY - panState.y) * (viewH / Math.max(1, rect.height));
@@ -2613,7 +2667,7 @@ canvas.addEventListener('wheel', e => {
 
 $('vpZoomIn').onclick = () => zoomAt(viewW / 2, viewH / 2, camTarget.zoom + 0.1);
 $('vpZoomOut').onclick = () => zoomAt(viewW / 2, viewH / 2, camTarget.zoom - 0.1);
-$('vpZoomReset').onclick = () => resetView(true);
+$('vpFollowRobot').onclick = toggleFollowMode;
 $('vpFitPanel').onclick = fitPanelView;
 
 window.addEventListener('keydown', e => {
@@ -2627,10 +2681,10 @@ window.addEventListener('keydown', e => {
       e.preventDefault(); zoomAt(viewW / 2, viewH / 2, camTarget.zoom - 0.1); return;
     }
     if (e.key === '0' || e.code === 'Numpad0' || e.code === 'Digit0'){
-      e.preventDefault(); resetView(true); return;
+      e.preventDefault(); fitPanelView(); return;
     }
     if (e.code === 'KeyF'){
-      e.preventDefault(); fitPanelView(); return;
+      e.preventDefault(); toggleFollowMode(); return;
     }
   }
   if (e.code === 'Space'){
