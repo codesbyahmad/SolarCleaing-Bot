@@ -88,10 +88,39 @@ button.act:hover{filter:brightness(1.15)}
   position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center;
   background:#070b12; border:1px solid var(--line); border-radius:16px; padding:12px; overflow:hidden;
 }
-canvas#simCanvas{
-  max-width:100%; max-height:76vh; border-radius:12px; cursor:crosshair;
-  box-shadow:0 20px 50px rgba(0,0,0,.65);
+.canvas-shell{
+  position:relative; width:440px; height:720px; max-width:100%; flex:0 0 auto;
+  border-radius:14px; overflow:hidden; background:#c9c5bc;
+  box-shadow:0 24px 60px rgba(0,0,0,.62), 0 2px 0 rgba(255,255,255,.06) inset;
 }
+canvas#simCanvas{
+  display:block; width:100%; height:100%; border-radius:14px; cursor:grab;
+  touch-action:none; background:#c9c5bc;
+}
+canvas#simCanvas.dragging{cursor:grabbing}
+.vp-hud{
+  position:absolute; right:10px; bottom:10px; z-index:4; display:flex; align-items:center; gap:3px;
+  padding:5px 6px; border-radius:999px; user-select:none;
+  background:rgba(250,250,247,.64); border:1px solid rgba(255,255,255,.88);
+  box-shadow:0 10px 26px rgba(24,32,42,.24), inset 0 1px 0 rgba(255,255,255,.9);
+  backdrop-filter:blur(16px) saturate(1.35); -webkit-backdrop-filter:blur(16px) saturate(1.35);
+}
+.vp-btn{
+  height:28px; min-width:28px; padding:0 7px; border-radius:999px; cursor:pointer;
+  border:1px solid rgba(36,48,61,.16); background:rgba(255,255,255,.58); color:#26313d;
+  font:800 13px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:inline-flex; align-items:center; justify-content:center; transition:.14s;
+  box-shadow:0 1px 2px rgba(24,32,42,.08);
+}
+.vp-btn:hover{background:rgba(255,255,255,.92); border-color:rgba(36,48,61,.3); transform:translateY(-1px)}
+.vp-btn:active{transform:translateY(0)}
+.vp-btn:focus-visible{outline:2px solid #0ea5e9; outline-offset:1px}
+.vp-zoom{
+  min-width:54px; font-size:10.5px; letter-spacing:.03em; font-variant-numeric:tabular-nums;
+  background:rgba(255,255,255,.38); color:#3b4653;
+}
+.vp-fit{font-size:10.5px; font-weight:800; letter-spacing:.035em; padding:0 10px}
+.vp-sep{width:1px; height:17px; background:rgba(36,48,61,.17); margin:0 2px}
 .stage-bar{
   width:100%; display:flex; justify-content:space-between; align-items:center;
   font-size:11px; color:var(--mut); margin-top:8px; padding:0 4px; flex-wrap:wrap; gap:8px;
@@ -212,10 +241,19 @@ canvas#scopeCanvas{
   </section>
 
   <section class="sim-stage">
-    <canvas id="simCanvas" width="440" height="720"></canvas>
+    <div class="canvas-shell" id="canvasShell">
+      <canvas id="simCanvas" width="440" height="720" aria-label="Interactive sunlit rooftop solar panel digital twin"></canvas>
+      <div class="vp-hud" role="toolbar" aria-label="Viewport zoom and pan controls">
+        <button class="vp-btn" type="button" id="vpZoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+        <button class="vp-btn" type="button" id="vpZoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
+        <button class="vp-btn vp-zoom" type="button" id="vpZoomReset" title="Reset view to 100% (0)" aria-label="Reset view to 100 percent"><span id="zoomPct">100%</span></button>
+        <span class="vp-sep"></span>
+        <button class="vp-btn vp-fit" type="button" id="vpFitPanel" title="Fit the PV module to the viewport" aria-label="Fit panel">Fit Panel</button>
+      </div>
+    </div>
     <div class="stage-bar">
       <div>Mode: <span class="badge ok" id="bdgMode">MANUAL</span> &nbsp; State: <span class="badge ok" id="bdgPhase">IDLE</span> &nbsp; Guard: <span class="badge" id="bdgGuard">STANDBY</span> &nbsp; Roller: <span class="badge" id="bdgRoller">OFF</span> &nbsp; H-Bridge: <span class="badge" id="bdgBrake">BRAKE</span></div>
-      <div><b>WASD</b> Drive / Override · <b>T</b> Rec · <b>P</b> Replay · <b>Click</b> Obstacle · <b>R</b> Roller · <b>Space</b> /stop</div>
+      <div><b>WASD</b> Drive / Override · <b>T</b> Rec · <b>P</b> Replay · <b>Click</b> Obstacle · <b>Mouse Wheel</b> / <b>+</b>–<b>0</b> Zoom · <b>Drag</b> Pan · <b>R</b> Roller · <b>Space</b> /stop</div>
     </div>
   </section>
 
@@ -249,6 +287,23 @@ const canvas = $('simCanvas');
 const ctx = canvas.getContext('2d');
 const scope = $('scopeCanvas');
 const sctx = scope.getContext('2d');
+const canvasShell = $('canvasShell');
+const zoomPctEl = $('zoomPct');
+
+// ---- Interactive camera (view-only; simulation world coordinates stay in meters) ----
+const SCENE_MARGIN = { left: 0.34, right: 0.42, bottom: 0.34, top: 0.30 };
+const WALL_DEPTH = 0.14, WALL_FACE = 0.07;
+const CAM_ZOOM_MIN = 0.5, CAM_ZOOM_MAX = 4.0;
+let viewW = 440, viewH = 720, viewDpr = 1;
+let fitScale = 1, sceneBounds = null, panelBounds = null;
+const camera = { zoom: 1, cx: 0, cy: 0 };
+const camTarget = { zoom: 1, cx: 0, cy: 0 };
+let cameraReady = false;
+let deckSpeckles = [];
+let dustCanvas = null, dustCanvasCtx = null, dustDirty = true, dustNoise = null;
+let dustTexture = null, dustMask = null, dustMaskCtx = null;
+const DUST_SUPERSAMPLE = 6;
+let lastZoomLabel = '';
 
 // Physical constants matching verified hardware photos & SolarCleaner.ino
 const GRAVITY = 9.81;
@@ -328,21 +383,176 @@ function log(msg, cls='log-info'){
   box.scrollTop = box.scrollHeight;
 }
 
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function recomputeSceneBounds(){
+  const [sx, sy] = toPx(-SCENE_MARGIN.left, panelCfg.lenM + SCENE_MARGIN.top);
+  const [ex, ey] = toPx(panelCfg.widM + SCENE_MARGIN.right, -SCENE_MARGIN.bottom);
+  sceneBounds = { minX: sx, minY: sy, maxX: ex, maxY: ey, w: ex - sx, h: ey - sy };
+  const [px, py] = toPx(0, panelCfg.lenM);
+  panelBounds = { x: px, y: py, w: panelCfg.widM * panelCfg.pxPerM, h: panelCfg.lenM * panelCfg.pxPerM };
+  buildDeckSpeckles();
+}
+
+function buildDeckSpeckles(){
+  const rnd = mulberry32(6102026);
+  deckSpeckles = [];
+  const count = Math.min(5200, Math.round(sceneBounds.w * sceneBounds.h / 78));
+  for (let i = 0; i < count; i++){
+    deckSpeckles.push({
+      x: sceneBounds.minX + rnd() * sceneBounds.w,
+      y: sceneBounds.minY + rnd() * sceneBounds.h,
+      r: 0.32 + rnd() * 1.15,
+      a: 0.026 + rnd() * 0.052,
+      light: rnd() < 0.42
+    });
+  }
+}
+
+function buildDustNoise(){
+  dustNoise = new Float32Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++){
+    for (let gx = 0; gx < gw; gx++){
+      const u = (gx + 0.5) / gw, v = (gy + 0.5) / gh;
+      const streak = Math.sin((u * 6.2 + v * 1.7) * Math.PI * 2) * 0.13
+                   + Math.sin((u * 19.0 - v * 4.6) * Math.PI * 2) * 0.065;
+      let h = Math.imul(gx + 1, 374761393) ^ Math.imul(gy + 1, 668265263);
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      const grain = ((h >>> 0) / 4294967296 - 0.5) * 0.24;
+      dustNoise[gy * gw + gx] = Math.max(0.42, Math.min(1.14, 0.86 + streak + grain));
+    }
+  }
+}
+
 function updatePanelScale(){
+  const prevW = panelCfg.widM, prevL = panelCfg.lenM;
   const mode = $('selPanel').value;
   if (mode === 'cs610'){
     panelCfg = { widM: 1.134, lenM: 2.382, pxPerM: 265, padX: 70, padY: 44 };
-    canvas.width = Math.round(panelCfg.widM * panelCfg.pxPerM + panelCfg.padX * 2);
-    canvas.height = Math.round(panelCfg.lenM * panelCfg.pxPerM + panelCfg.padY * 2);
   } else {
     panelCfg = { widM: 1.350, lenM: 1.150, pxPerM: 370, padX: 70, padY: 60 };
-    canvas.width = Math.round(panelCfg.widM * panelCfg.pxPerM + panelCfg.padX * 2);
-    canvas.height = Math.round(panelCfg.lenM * panelCfg.pxPerM + panelCfg.padY * 2);
   }
   gw = Math.floor(panelCfg.widM / DUST_RES);
   gh = Math.floor(panelCfg.lenM / DUST_RES);
   dustGrid = new Uint8Array(gw * gh);
   dustGrid.fill(1);
+  buildDustNoise();
+  buildDustTexture();
+  dustCanvas = null; dustCanvasCtx = null; dustMask = null; dustMaskCtx = null; dustDirty = true;
+  recomputeSceneBounds();
+  if (prevW !== panelCfg.widM || prevL !== panelCfg.lenM || !cameraReady) resizeViewport(true);
+}
+
+function resizeViewport(reset=false){
+  if (!sceneBounds) recomputeSceneBounds();
+  const stage = document.querySelector('.sim-stage');
+  const availW = Math.max(260, stage.clientWidth - 28);
+  const availH = Math.max(340, Math.min(780, window.innerHeight * 0.74));
+  const aspect = sceneBounds.w / sceneBounds.h;
+  let w = availW, h = w / aspect;
+  if (h > availH){ h = availH; w = h * aspect; }
+  w = Math.round(w); h = Math.round(h);
+  viewW = w; viewH = h;
+  viewDpr = Math.min(4, Math.max(1, window.devicePixelRatio || 1));
+  const bw = Math.round(w * viewDpr), bh = Math.round(h * viewDpr);
+  if (canvas.width !== bw || canvas.height !== bh){ canvas.width = bw; canvas.height = bh; }
+  canvasShell.style.width = w + 'px';
+  canvasShell.style.height = h + 'px';
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  fitScale = Math.min((w - 8) / sceneBounds.w, (h - 8) / sceneBounds.h);
+  if (reset || !cameraReady){
+    camera.zoom = camTarget.zoom = 1;
+    camera.cx = camTarget.cx = (sceneBounds.minX + sceneBounds.maxX) / 2;
+    camera.cy = camTarget.cy = (sceneBounds.minY + sceneBounds.maxY) / 2;
+    cameraReady = true;
+  } else {
+    clampCamTarget();
+    camera.zoom = camTarget.zoom; camera.cx = camTarget.cx; camera.cy = camTarget.cy;
+  }
+  updateZoomHud();
+}
+
+function updateZoomHud(){
+  // Read the camera target so the pill responds instantly to clicks and keys
+  // while the view itself keeps easing toward the new framing.
+  const label = Math.round(camTarget.zoom * 100) + '%';
+  if (label !== lastZoomLabel){ lastZoomLabel = label; zoomPctEl.textContent = label; }
+}
+
+function clampCameraCenter(c, zoom){
+  // Keep the visible frame inside the rendered rooftop so panning never
+  // exposes an empty border. When zoomed out far enough, lock to centre.
+  const halfW = viewW / (2 * fitScale * zoom);
+  const halfH = viewH / (2 * fitScale * zoom);
+  const minCx = sceneBounds.minX + halfW, maxCx = sceneBounds.maxX - halfW;
+  const minCy = sceneBounds.minY + halfH, maxCy = sceneBounds.maxY - halfH;
+  c.cx = minCx <= maxCx ? Math.max(minCx, Math.min(maxCx, c.cx)) : (sceneBounds.minX + sceneBounds.maxX) / 2;
+  c.cy = minCy <= maxCy ? Math.max(minCy, Math.min(maxCy, c.cy)) : (sceneBounds.minY + sceneBounds.maxY) / 2;
+}
+
+function clampCamTarget(){
+  camTarget.zoom = Math.max(CAM_ZOOM_MIN, Math.min(CAM_ZOOM_MAX, camTarget.zoom));
+  clampCameraCenter(camTarget, camTarget.zoom);
+}
+
+function resetView(animate=true){
+  camTarget.zoom = 1;
+  camTarget.cx = (sceneBounds.minX + sceneBounds.maxX) / 2;
+  camTarget.cy = (sceneBounds.minY + sceneBounds.maxY) / 2;
+  if (!animate){ camera.zoom = 1; camera.cx = camTarget.cx; camera.cy = camTarget.cy; updateZoomHud(); }
+}
+
+function fitPanelView(){
+  const pad = Math.max(16, Math.min(viewW, viewH) * 0.035);
+  const z = Math.min((viewW - pad * 2) / panelBounds.w, (viewH - pad * 2) / panelBounds.h) / fitScale;
+  camTarget.zoom = Math.max(CAM_ZOOM_MIN, Math.min(CAM_ZOOM_MAX, z));
+  camTarget.cx = panelBounds.x + panelBounds.w / 2;
+  camTarget.cy = panelBounds.y + panelBounds.h / 2;
+  clampCamTarget();
+}
+
+function zoomAt(mx, my, newZoom){
+  newZoom = Math.max(CAM_ZOOM_MIN, Math.min(CAM_ZOOM_MAX, newZoom));
+  if (Math.abs(newZoom - camTarget.zoom) < 1e-4) return;
+  const s0 = fitScale * camTarget.zoom;
+  const bx = camTarget.cx + (mx - viewW / 2) / s0;
+  const by = camTarget.cy + (my - viewH / 2) / s0;
+  camTarget.zoom = newZoom;
+  camTarget.cx = bx - (mx - viewW / 2) / (fitScale * newZoom);
+  camTarget.cy = by - (my - viewH / 2) / (fitScale * newZoom);
+  clampCamTarget();
+}
+
+function updateCamera(dt){
+  const k = 1 - Math.exp(-Math.max(0, dt) * 15);
+  camera.zoom += (camTarget.zoom - camera.zoom) * k;
+  camera.cx += (camTarget.cx - camera.cx) * k;
+  camera.cy += (camTarget.cy - camera.cy) * k;
+  if (Math.abs(camera.zoom - camTarget.zoom) < 0.0004) camera.zoom = camTarget.zoom;
+  if (Math.abs(camera.cx - camTarget.cx) < 0.01) camera.cx = camTarget.cx;
+  if (Math.abs(camera.cy - camTarget.cy) < 0.01) camera.cy = camTarget.cy;
+  updateZoomHud();
+}
+
+function clientToWorld(clientX, clientY){
+  const rect = canvas.getBoundingClientRect();
+  const sx = (clientX - rect.left) * (viewW / rect.width);
+  const sy = (clientY - rect.top) * (viewH / rect.height);
+  const s = fitScale * camera.zoom;
+  const bx = camera.cx + (sx - viewW / 2) / s;
+  const by = camera.cy + (sy - viewH / 2) / s;
+  return {
+    x: (bx - panelCfg.padX) / panelCfg.pxPerM,
+    y: panelCfg.lenM - (by - panelCfg.padY) / panelCfg.pxPerM
+  };
 }
 
 function onPanel(x, y){
@@ -1384,7 +1594,10 @@ function stepPhysics(dt){
       for (let dy = -1; dy <= 1; dy++){
         for (let dx = -1; dx <= 1; dx++){
           const cx = gx + dx, cy = gy + dy;
-          if (cx >= 0 && cx < gw && cy >= 0 && cy < gh) dustGrid[cy * gw + cx] = 0;
+          if (cx >= 0 && cx < gw && cy >= 0 && cy < gh){
+            const di = cy * gw + cx;
+            if (dustGrid[di]){ dustGrid[di] = 0; dustDirty = true; }
+          }
         }
       }
     }
@@ -1404,74 +1617,531 @@ function toPx(mx, my){
   ];
 }
 
-function drawScene(){
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#090e17';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+let renderScale = 1;
+let renderView = { x0: 0, y0: 0, x1: 1, y1: 1 };
 
-  const [px0, pyTop] = toPx(0, panelCfg.lenM);
-  const pw = panelCfg.widM * panelCfg.pxPerM;
-  const ph = panelCfg.lenM * panelCfg.pxPerM;
+function roundRectPath(x, y, w, h, r){
+  r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
 
-  // Drop shadow scaled by roof rail drop
-  const dropPx = Math.min(28, Number($('slDrop').value) * 0.14);
-  ctx.fillStyle = 'rgba(0,0,0,0.68)';
-  ctx.fillRect(px0 + dropPx, pyTop + dropPx, pw, ph);
+function worldRect(x0, y0, x1, y1){
+  const [ax, ay] = toPx(x0, y1);
+  const [bx, by] = toPx(x1, y0);
+  return { x: ax, y: ay, w: bx - ax, h: by - ay };
+}
 
-  // PV glass gradient
-  const g = ctx.createLinearGradient(px0, pyTop, px0 + pw, pyTop + ph);
-  g.addColorStop(0, '#0d2b52'); g.addColorStop(0.5, '#133a6b'); g.addColorStop(1, '#0a203d');
-  ctx.fillStyle = g;
-  ctx.fillRect(px0, pyTop, pw, ph);
+function panelGlassRect(){
+  const framePx = Math.max(5, 0.030 * panelCfg.pxPerM);
+  return {
+    x: panelBounds.x + framePx,
+    y: panelBounds.y + framePx,
+    w: Math.max(4, panelBounds.w - framePx * 2),
+    h: Math.max(4, panelBounds.h - framePx * 2)
+  };
+}
 
-  // PV cell busbars
-  ctx.strokeStyle = 'rgba(147,197,253,0.16)'; ctx.lineWidth = 1;
-  for (let x = 0; x <= panelCfg.widM; x += panelCfg.widM / 6){
-    const [cx] = toPx(x, 0);
-    ctx.beginPath(); ctx.moveTo(cx, pyTop); ctx.lineTo(cx, pyTop + ph); ctx.stroke();
-  }
-  for (let y = 0; y <= panelCfg.lenM; y += panelCfg.lenM / 12){
-    const [, cy] = toPx(0, y);
-    ctx.beginPath(); ctx.moveTo(px0, cy); ctx.lineTo(px0 + pw, cy); ctx.stroke();
-  }
+function drawDeck(){
+  const s = sceneBounds;
+  const bg = ctx.createLinearGradient(s.minX, s.minY, s.maxX, s.maxY);
+  bg.addColorStop(0, '#DEDCD6');
+  bg.addColorStop(0.46, '#D9D6CF');
+  bg.addColorStop(1, '#D5D2CA');
+  ctx.fillStyle = bg;
+  ctx.fillRect(s.minX, s.minY, s.w, s.h);
 
-  // Dust overlay
-  const cellPx = DUST_RES * panelCfg.pxPerM;
-  ctx.fillStyle = 'rgba(182,160,124,0.40)';
-  for (let gy = 0; gy < gh; gy++){
-    for (let gx = 0; gx < gw; gx++){
-      if (dustGrid[gy * gw + gx]){
-        ctx.fillRect(px0 + gx * cellPx, pyTop + (gh - 1 - gy) * cellPx, cellPx + 0.5, cellPx + 0.5);
-      }
-    }
-  }
+  // Broad sunlit wash from the upper-left.
+  const sun = ctx.createLinearGradient(s.minX, s.minY, s.minX + s.w * 0.9, s.minY + s.h);
+  sun.addColorStop(0, 'rgba(255,252,244,0.18)');
+  sun.addColorStop(0.45, 'rgba(255,255,255,0.035)');
+  sun.addColorStop(1, 'rgba(74,70,63,0.08)');
+  ctx.fillStyle = sun;
+  ctx.fillRect(s.minX, s.minY, s.w, s.h);
 
-  // 30 mm anodized aluminum frame
-  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 4;
-  ctx.strokeRect(px0, pyTop, pw, ph);
-
-  // Taught reference ghost trajectory (amber dashed)
-  const ghost = robot.recActive ? recTrailBuf : taughtTrail;
-  if (ghost.length > 1){
+  // Broad mineral mottling and faint weathering patches.
+  const stains = [
+    { x: 0.16, y: 0.62, rx: 0.34, ry: 0.22, a: 0.045, c: '86,80,71' },
+    { x: 0.78, y: 0.18, rx: 0.28, ry: 0.30, a: 0.035, c: '92,86,76' },
+    { x: 0.58, y: 0.86, rx: 0.36, ry: 0.20, a: 0.030, c: '255,252,243' },
+    { x: 0.42, y: 0.42, rx: 0.46, ry: 0.38, a: 0.022, c: '255,253,247' }
+  ];
+  for (const st of stains){
+    const cx = s.minX + s.w * st.x, cy = s.minY + s.h * st.y;
+    const rxPx = Math.max(8, s.w * st.rx), ryPx = Math.max(8, s.h * st.ry);
+    const g = ctx.createRadialGradient(cx, cy, rxPx * 0.10, cx, cy, rxPx);
+    g.addColorStop(0, `rgba(${st.c},${st.a})`);
+    g.addColorStop(0.62, `rgba(${st.c},${st.a * 0.55})`);
+    g.addColorStop(1, `rgba(${st.c},0)`);
     ctx.save();
-    ctx.setLineDash([6, 5]);
-    ctx.beginPath();
-    const [gx0, gy0] = toPx(ghost[0].x, ghost[0].y);
-    ctx.moveTo(gx0, gy0);
-    for (let i = 1; i < ghost.length; i++){
-      const [gx, gy] = toPx(ghost[i].x, ghost[i].y);
-      ctx.lineTo(gx, gy);
-    }
-    ctx.strokeStyle = 'rgba(251,191,36,0.72)';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.beginPath(); ctx.arc(gx0, gy0, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#fbbf24'; ctx.fill();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ryPx / rxPx);
+    ctx.translate(-cx, -cy);
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - rxPx, cy - rxPx, rxPx * 2, rxPx * 2);
     ctx.restore();
   }
 
-  // Trail
+  // Fine aggregate grain, culled to the visible region.
+  const v = renderView;
+  ctx.fillStyle = 'rgba(83,78,70,0.055)';
+  ctx.beginPath();
+  for (const p of deckSpeckles){
+    if (!p.light && p.x > v.x0 - 2 && p.x < v.x1 + 2 && p.y > v.y0 - 2 && p.y < v.y1 + 2) ctx.rect(p.x, p.y, p.r, p.r);
+  }
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.095)';
+  ctx.beginPath();
+  for (const p of deckSpeckles){
+    if (p.light && p.x > v.x0 - 2 && p.x < v.x1 + 2 && p.y > v.y0 - 2 && p.y < v.y1 + 2) ctx.rect(p.x, p.y, p.r, p.r);
+  }
+  ctx.fill();
+
+  // Recessed architectural expansion joints.
+  const spacing = 0.95 * panelCfg.pxPerM;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(s.minX, s.minY, s.w, s.h);
+  ctx.clip();
+  for (let x = s.minX + spacing * 0.56; x < s.maxX; x += spacing){
+    ctx.strokeStyle = 'rgba(92,86,77,0.30)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(x, s.minY); ctx.lineTo(x, s.maxY); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(x + 1.7, s.minY); ctx.lineTo(x + 1.7, s.maxY); ctx.stroke();
+  }
+  for (let y = s.minY + spacing * 0.42; y < s.maxY; y += spacing){
+    ctx.strokeStyle = 'rgba(92,86,77,0.30)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(s.minX, y); ctx.lineTo(s.maxX, y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(s.minX, y + 1.7); ctx.lineTo(s.maxX, y + 1.7); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawParapet(){
+  const sx = sceneBounds.minX, sy = sceneBounds.minY;
+  const minX = -SCENE_MARGIN.left;
+  const maxY = panelCfg.lenM + SCENE_MARGIN.top;
+  const maxX = panelCfg.widM + SCENE_MARGIN.right;
+  const capBottom = maxY - WALL_DEPTH;
+  const faceBottom = capBottom - WALL_FACE;
+  const capRight = minX + WALL_DEPTH;
+  const faceRight = capRight + WALL_FACE;
+  const u = 1 / Math.max(0.0001, renderScale);
+
+  // Directional soft shadow falling across the deck from the top wall.
+  const [, shY0] = toPx(sx, faceBottom);
+  const [, shY1] = toPx(sx, faceBottom - 0.26);
+  const tg = ctx.createLinearGradient(0, shY0, 0, shY1);
+  tg.addColorStop(0, 'rgba(30,35,42,0.20)');
+  tg.addColorStop(0.48, 'rgba(30,35,42,0.085)');
+  tg.addColorStop(1, 'rgba(30,35,42,0)');
+  ctx.fillStyle = tg;
+  ctx.fillRect(sx, shY0, sceneBounds.w, shY1 - shY0);
+
+  // Directional soft shadow falling rightwards from the left wall.
+  const [lsx] = toPx(faceRight, 0);
+  const [lex] = toPx(faceRight + 0.30, 0);
+  const lg = ctx.createLinearGradient(lsx, 0, lex, 0);
+  lg.addColorStop(0, 'rgba(30,35,42,0.20)');
+  lg.addColorStop(0.48, 'rgba(30,35,42,0.085)');
+  lg.addColorStop(1, 'rgba(30,35,42,0)');
+  ctx.fillStyle = lg;
+  ctx.fillRect(lsx, sy, lex - lsx, sceneBounds.maxY - sy);
+
+  // Left parapet inner vertical face in soft shade.
+  const lf = worldRect(capRight, -SCENE_MARGIN.bottom, faceRight, faceBottom);
+  const lfg = ctx.createLinearGradient(lf.x, 0, lf.x + lf.w, 0);
+  lfg.addColorStop(0, '#C9C5BC');
+  lfg.addColorStop(0.38, '#C0BCB3');
+  lfg.addColorStop(1, '#B1ADA4');
+  ctx.fillStyle = lfg;
+  ctx.fillRect(lf.x, lf.y, lf.w, lf.h);
+
+  // Top parapet inner vertical face.
+  const tf = worldRect(capRight, faceBottom, maxX, capBottom);
+  const tfg = ctx.createLinearGradient(0, tf.y, 0, tf.y + tf.h);
+  tfg.addColorStop(0, '#C6C2B9');
+  tfg.addColorStop(0.55, '#BEBAB1');
+  tfg.addColorStop(1, '#B4B0A7');
+  ctx.fillStyle = tfg;
+  ctx.fillRect(tf.x, tf.y, tf.w, tf.h);
+
+  // Contact shade directly under each cap, keeping the faces grounded.
+  const faceShadePx = 0.065 * panelCfg.pxPerM;
+  const lsh = ctx.createLinearGradient(lf.x, 0, lf.x + faceShadePx, 0);
+  lsh.addColorStop(0, 'rgba(26,30,36,0.16)');
+  lsh.addColorStop(1, 'rgba(26,30,36,0)');
+  ctx.fillStyle = lsh;
+  ctx.fillRect(lf.x, lf.y, faceShadePx, lf.h);
+
+  const tsh = ctx.createLinearGradient(0, tf.y, 0, tf.y + faceShadePx);
+  tsh.addColorStop(0, 'rgba(26,30,36,0.16)');
+  tsh.addColorStop(1, 'rgba(26,30,36,0)');
+  ctx.fillStyle = tsh;
+  ctx.fillRect(tf.x, tf.y, tf.w, faceShadePx);
+
+  // Left sunlit cap.
+  const lc = worldRect(minX, -SCENE_MARGIN.bottom, capRight, maxY);
+  const lcg = ctx.createLinearGradient(lc.x, 0, lc.x + lc.w, 0);
+  lcg.addColorStop(0, '#F5F3EE');
+  lcg.addColorStop(0.5, '#EEECE7');
+  lcg.addColorStop(0.82, '#E4E1DA');
+  lcg.addColorStop(1, '#D5D1C9');
+  ctx.fillStyle = lcg;
+  ctx.fillRect(lc.x, lc.y, lc.w, lc.h);
+
+  // Top sunlit cap (overlaps the left cap at the outside corner).
+  const tc = worldRect(minX, capBottom, maxX, maxY);
+  const tcg = ctx.createLinearGradient(0, tc.y, 0, tc.y + tc.h);
+  tcg.addColorStop(0, '#F6F4EF');
+  tcg.addColorStop(0.56, '#ECE9E4');
+  tcg.addColorStop(1, '#DDD9D2');
+  ctx.fillStyle = tcg;
+  ctx.fillRect(tc.x, tc.y, tc.w, tc.h);
+
+  // Bright outer lips of the parapet.
+  ctx.strokeStyle = 'rgba(255,255,255,0.80)';
+  ctx.lineWidth = 1.05 * u;
+  ctx.beginPath(); ctx.moveTo(tc.x, tc.y + 0.9 * u); ctx.lineTo(tc.x + tc.w, tc.y + 0.9 * u); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(lc.x + 0.9 * u, lc.y); ctx.lineTo(lc.x + 0.9 * u, lc.y + lc.h); ctx.stroke();
+
+  // Dark inner edge where each cap meets its face, stopping short of the
+  // perpendicular cap so the corner reads as a clean mitre.
+  const capRightPx = lc.x + lc.w;
+  const faceRightPx = lf.x + lf.w;
+  const capInnerY = tc.y + tc.h;
+  ctx.strokeStyle = 'rgba(72,68,61,0.34)';
+  ctx.lineWidth = 1.15 * u;
+  ctx.beginPath(); ctx.moveTo(capRightPx, capInnerY); ctx.lineTo(tc.x + tc.w, capInnerY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(capRightPx, capInnerY); ctx.lineTo(capRightPx, lc.y + lc.h); ctx.stroke();
+
+  // Fine architectural seams along the face returns.
+  ctx.strokeStyle = 'rgba(76,72,65,0.22)';
+  ctx.lineWidth = 0.9 * u;
+  ctx.beginPath(); ctx.moveTo(faceRightPx, lf.y); ctx.lineTo(faceRightPx, lf.y + lf.h); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(tf.x, tf.y + tf.h); ctx.lineTo(tf.x + tf.w, tf.y + tf.h); ctx.stroke();
+}
+
+function drawMountClamps(){
+  const positions = [panelCfg.lenM * 0.27, panelCfg.lenM * 0.73];
+  const u = 1 / renderScale;
+  for (const side of [-1, 1]){
+    for (const wy of positions){
+      const x0 = side < 0 ? -0.105 : panelCfg.widM - 0.035;
+      const x1 = side < 0 ? 0.035 : panelCfg.widM + 0.105;
+      const h = 0.046;
+      const r = worldRect(x0, wy - h / 2, x1, wy + h / 2);
+      ctx.fillStyle = 'rgba(30,35,42,0.23)';
+      roundRectPath(r.x + 3.5 * u, r.y + 5 * u, r.w, r.h, 2.4);
+      ctx.fill();
+
+      const g = ctx.createLinearGradient(r.x, 0, r.x + r.w, 0);
+      const reverse = side < 0;
+      g.addColorStop(0, reverse ? '#8D949E' : '#E6E9EF');
+      g.addColorStop(0.32, '#C5CAD1');
+      g.addColorStop(0.7, '#AEB5BE');
+      g.addColorStop(1, reverse ? '#E6E9EF' : '#8D949E');
+      ctx.fillStyle = g;
+      roundRectPath(r.x, r.y, r.w, r.h, 2.4);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(74,80,88,0.65)'; ctx.lineWidth = 0.9 * u;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.72)'; ctx.lineWidth = 1 * u;
+      ctx.beginPath(); ctx.moveTo(r.x + 2, r.y + 1.5); ctx.lineTo(r.x + r.w - 2, r.y + 1.5); ctx.stroke();
+
+      const bx = side < 0 ? r.x + r.w * 0.25 : r.x + r.w * 0.75;
+      const by = r.y + r.h / 2;
+      const br = Math.max(2.2, 0.0085 * panelCfg.pxPerM);
+      ctx.beginPath(); ctx.arc(bx + 0.8, by + 1.2, br, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(35,38,42,0.35)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fillStyle = '#6D747C'; ctx.fill();
+      ctx.strokeStyle = '#E6E9EF'; ctx.lineWidth = 0.8 * u; ctx.stroke();
+      ctx.beginPath(); ctx.arc(bx - br * 0.22, by - br * 0.22, br * 0.35, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill();
+    }
+  }
+}
+
+function buildDustTexture(){
+  const TW = gw * DUST_SUPERSAMPLE, TH = gh * DUST_SUPERSAMPLE;
+  if (TW < 1 || TH < 1) return;
+  dustTexture = document.createElement('canvas');
+  dustTexture.width = TW; dustTexture.height = TH;
+  const tctx = dustTexture.getContext('2d');
+  const img = tctx.createImageData(TW, TH);
+  const data = img.data;
+  const rnd = mulberry32(881122);
+  for (let y = 0; y < TH; y++){
+    const gy = Math.min(gh - 1, Math.floor(y / DUST_SUPERSAMPLE));
+    const rowBase = gy * gw;
+    for (let x = 0; x < TW; x++){
+      const gx = Math.min(gw - 1, Math.floor(x / DUST_SUPERSAMPLE));
+      const n = dustNoise ? dustNoise[rowBase + gx] : 0.9;
+      const grain = 0.72 + rnd() * 0.56;
+      let alpha = 0.38 * Math.pow(Math.max(0.34, n), 1.45) * grain;
+      let r = 208, g = 181, b = 138;
+      const grit = rnd();
+      if (grit < 0.012){
+        // Dark mineral flecks in the sand.
+        alpha *= 1.35;
+        r = 138; g = 127; b = 108;
+      } else if (grit > 0.987){
+        // Bright quartz grains.
+        alpha *= 0.92;
+        r = 238; g = 224; b = 194;
+      }
+      const warm = Math.round((n - 0.82) * 14 + (rnd() - 0.5) * 7);
+      const o = (y * TW + x) * 4;
+      data[o] = Math.max(0, Math.min(255, r + warm));
+      data[o + 1] = Math.max(0, Math.min(255, g + warm));
+      data[o + 2] = Math.max(0, Math.min(255, b + warm));
+      data[o + 3] = Math.max(0, Math.min(255, Math.round(255 * alpha)));
+    }
+  }
+  tctx.putImageData(img, 0, 0);
+}
+
+function refreshDustCanvas(){
+  const W = gw * DUST_SUPERSAMPLE, H = gh * DUST_SUPERSAMPLE;
+  if (!dustCanvas || dustCanvas.width !== W || dustCanvas.height !== H){
+    dustCanvas = document.createElement('canvas');
+    dustCanvas.width = W; dustCanvas.height = H;
+    dustCanvasCtx = dustCanvas.getContext('2d');
+  }
+  if (!dustMask || dustMask.width !== gw || dustMask.height !== gh){
+    dustMask = document.createElement('canvas');
+    dustMask.width = gw; dustMask.height = gh;
+    dustMaskCtx = dustMask.getContext('2d');
+  }
+  const img = dustMaskCtx.createImageData(gw, gh);
+  const data = img.data;
+  for (let gy = 0; gy < gh; gy++){
+    const row = (gh - 1 - gy) * gw;
+    const base = gy * gw;
+    for (let gx = 0; gx < gw; gx++){
+      if (dustGrid[base + gx]) data[(row + gx) * 4 + 3] = 255;
+    }
+  }
+  dustMaskCtx.putImageData(img, 0, 0);
+
+  dustCanvasCtx.globalCompositeOperation = 'source-over';
+  dustCanvasCtx.clearRect(0, 0, W, H);
+  if (dustTexture) dustCanvasCtx.drawImage(dustTexture, 0, 0, W, H);
+  dustCanvasCtx.globalCompositeOperation = 'destination-in';
+  dustCanvasCtx.imageSmoothingEnabled = true;
+  dustCanvasCtx.imageSmoothingQuality = 'high';
+  dustCanvasCtx.drawImage(dustMask, 0, 0, W, H);
+  dustCanvasCtx.globalCompositeOperation = 'source-over';
+  dustDirty = false;
+}
+
+function drawDust(glass){
+  if (dustDirty) refreshDustCanvas();
+  if (!dustCanvas) return;
+  ctx.save();
+  roundRectPath(glass.x, glass.y, glass.w, glass.h, 2);
+  ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(dustCanvas, glass.x, glass.y, glass.w, glass.h);
+  ctx.restore();
+}
+
+function cellTone(c, r){
+  let h = Math.imul(c + 1, 374761393) ^ Math.imul(r + 1, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h >>> 0) % 1000) / 999;
+}
+
+function drawPanel(){
+  const px = panelBounds.x, py = panelBounds.y, pw = panelBounds.w, ph = panelBounds.h;
+  const framePx = Math.max(5, 0.030 * panelCfg.pxPerM);
+  const glass = panelGlassRect();
+  const u = 1 / renderScale;
+
+  // Ambient drop shadow onto the concrete deck.
+  ctx.save();
+  ctx.shadowColor = 'rgba(30,35,42,0.46)';
+  ctx.shadowBlur = Math.max(9, 0.045 * panelCfg.pxPerM);
+  ctx.shadowOffsetX = Math.max(5, 0.024 * panelCfg.pxPerM);
+  ctx.shadowOffsetY = Math.max(7, 0.032 * panelCfg.pxPerM);
+  roundRectPath(px, py, pw, ph, 3.5);
+  ctx.fillStyle = '#8D949E';
+  ctx.fill();
+  ctx.restore();
+
+  // Brushed anodized aluminium frame.
+  const fg = ctx.createLinearGradient(px, py, px + pw, py + ph);
+  fg.addColorStop(0, '#E6E9EF');
+  fg.addColorStop(0.24, '#D6DAE0');
+  fg.addColorStop(0.52, '#C5CAD1');
+  fg.addColorStop(0.78, '#B4BAC3');
+  fg.addColorStop(1, '#A5ACB6');
+  ctx.fillStyle = fg;
+  roundRectPath(px, py, pw, ph, 3.5);
+  ctx.fill();
+
+  // Bright top/left highlights and dark inner bevel.
+  ctx.strokeStyle = 'rgba(255,255,255,0.86)'; ctx.lineWidth = 1.7 * u;
+  ctx.beginPath();
+  ctx.moveTo(px + 2.5, py + ph - 6);
+  ctx.lineTo(px + 2.5, py + 2.5);
+  ctx.lineTo(px + pw - 6, py + 2.5);
+  ctx.stroke();
+  ctx.strokeStyle = '#8D949E'; ctx.lineWidth = 1.8 * u;
+  roundRectPath(px + 2.2, py + 2.2, pw - 4.4, ph - 4.4, 2.8);
+  ctx.stroke();
+
+  // Deep glossy silicon glass.
+  const gg = ctx.createLinearGradient(glass.x, glass.y, glass.x + glass.w, glass.y + glass.h);
+  gg.addColorStop(0, '#0A1A2C');
+  gg.addColorStop(0.38, '#0E2744');
+  gg.addColorStop(0.74, '#143354');
+  gg.addColorStop(1, '#081525');
+  ctx.fillStyle = gg;
+  roundRectPath(glass.x, glass.y, glass.w, glass.h, 2);
+  ctx.fill();
+
+  ctx.save();
+  roundRectPath(glass.x, glass.y, glass.w, glass.h, 2);
+  ctx.clip();
+
+  const cols = 6, rows = 12;
+  const gap = Math.max(1.0, 0.0035 * panelCfg.pxPerM);
+  const cellW = (glass.w - gap * (cols - 1)) / cols;
+  const cellH = (glass.h - gap * (rows - 1)) / rows;
+  const cellR = Math.max(1.2, Math.min(3.2, Math.min(cellW, cellH) * 0.09));
+  const fingerStep = cellH / 9;
+
+  for (let r = 0; r < rows; r++){
+    for (let c = 0; c < cols; c++){
+      const x = glass.x + c * (cellW + gap);
+      const y = glass.y + r * (cellH + gap);
+      const tone = cellTone(c, r);
+      const cr = 17 + Math.round(tone * 9);
+      const cg = 38 + Math.round(tone * 13);
+      const cb = 72 + Math.round(tone * 22);
+      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      roundRectPath(x, y, cellW, cellH, cellR);
+      ctx.fill();
+
+      // Fine horizontal micro-grid fingers.
+      ctx.strokeStyle = 'rgba(176,198,220,0.155)';
+      ctx.lineWidth = Math.max(0.4, 0.44 * u);
+      ctx.beginPath();
+      for (let f = 1; f <= 8; f++){
+        const fy = y + fingerStep * f;
+        ctx.moveTo(x + 1.2, fy); ctx.lineTo(x + cellW - 1.2, fy);
+      }
+      ctx.stroke();
+
+      // Bright vertical busbars.
+      ctx.strokeStyle = 'rgba(222,235,248,0.38)';
+      ctx.lineWidth = Math.max(0.48, 0.62 * u);
+      ctx.beginPath();
+      for (let b = 1; b <= 3; b++){
+        const bx = x + cellW * b / 4;
+        ctx.moveTo(bx, y + 1); ctx.lineTo(bx, y + cellH - 1);
+      }
+      ctx.stroke();
+
+      // Half-cut horizontal split.
+      ctx.strokeStyle = 'rgba(6,14,24,0.52)';
+      ctx.lineWidth = Math.max(0.58, 0.78 * u);
+      ctx.beginPath();
+      ctx.moveTo(x, y + cellH * 0.5); ctx.lineTo(x + cellW, y + cellH * 0.5);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(205,220,236,0.14)';
+      ctx.lineWidth = Math.max(0.32, 0.4 * u);
+      ctx.beginPath();
+      ctx.moveTo(x, y + cellH * 0.5 + 0.7); ctx.lineTo(x + cellW, y + cellH * 0.5 + 0.7);
+      ctx.stroke();
+
+      // Narrow bevel catch-light along the top of each cell.
+      ctx.strokeStyle = 'rgba(196,216,236,0.11)';
+      ctx.lineWidth = Math.max(0.3, 0.38 * u);
+      ctx.beginPath();
+      ctx.moveTo(x + cellR, y + 0.4); ctx.lineTo(x + cellW - cellR, y + 0.4);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(5,12,21,0.66)';
+      ctx.lineWidth = Math.max(0.52, 0.68 * u);
+      roundRectPath(x, y, cellW, cellH, cellR);
+      ctx.stroke();
+    }
+  }
+
+  // Diagonal architectural glass reflection.
+  const sheen = ctx.createLinearGradient(glass.x, glass.y + glass.h, glass.x + glass.w, glass.y);
+  sheen.addColorStop(0.00, 'rgba(255,255,255,0)');
+  sheen.addColorStop(0.34, 'rgba(255,255,255,0.035)');
+  sheen.addColorStop(0.46, 'rgba(255,255,255,0.145)');
+  sheen.addColorStop(0.54, 'rgba(255,255,255,0.035)');
+  sheen.addColorStop(0.68, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(glass.x, glass.y, glass.w, glass.h);
+
+  ctx.beginPath();
+  ctx.moveTo(glass.x + glass.w * 0.02, glass.y + glass.h * 0.86);
+  ctx.lineTo(glass.x + glass.w * 0.48, glass.y + glass.h * 0.86);
+  ctx.lineTo(glass.x + glass.w * 0.98, glass.y + glass.h * 0.38);
+  ctx.lineTo(glass.x + glass.w * 0.52, glass.y + glass.h * 0.38);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,0.032)';
+  ctx.fill();
+
+  ctx.restore();
+
+  drawDust(glass);
+
+  // A whisper of reflection remains above the dust layer.
+  ctx.save();
+  roundRectPath(glass.x, glass.y, glass.w, glass.h, 2);
+  ctx.clip();
+  const topSheen = ctx.createLinearGradient(glass.x, glass.y, glass.x + glass.w * 0.8, glass.y + glass.h);
+  topSheen.addColorStop(0, 'rgba(255,255,255,0.075)');
+  topSheen.addColorStop(0.4, 'rgba(255,255,255,0.012)');
+  topSheen.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = topSheen;
+  ctx.fillRect(glass.x, glass.y, glass.w, glass.h);
+
+  // Diagonal glass glare band above the dust, reading clearly at 300-400% DSR.
+  const glare = ctx.createLinearGradient(glass.x, glass.y + glass.h, glass.x + glass.w, glass.y);
+  glare.addColorStop(0.0, 'rgba(255,255,255,0)');
+  glare.addColorStop(0.32, 'rgba(255,255,255,0.030)');
+  glare.addColorStop(0.44, 'rgba(255,255,255,0.115)');
+  glare.addColorStop(0.56, 'rgba(255,255,255,0.030)');
+  glare.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glare;
+  ctx.fillRect(glass.x, glass.y, glass.w, glass.h);
+  ctx.restore();
+
+  // Glass edge catch-light.
+  ctx.strokeStyle = 'rgba(230,238,247,0.52)'; ctx.lineWidth = 1 * u;
+  roundRectPath(glass.x, glass.y, glass.w, glass.h, 2);
+  ctx.stroke();
+}
+
+function drawTrajectories(){
+  const glass = panelGlassRect();
+  const u = 1 / renderScale;
+  const ghost = robot.recActive ? recTrailBuf : taughtTrail;
+
+  ctx.save();
+  roundRectPath(glass.x, glass.y, glass.w, glass.h, 2);
+  ctx.clip();
+
   if (trail.length > 1){
     ctx.beginPath();
     const [sx0, sy0] = toPx(trail[0].x, trail[0].y);
@@ -1480,88 +2150,280 @@ function drawScene(){
       const [tx, ty] = toPx(trail[i].x, trail[i].y);
       ctx.lineTo(tx, ty);
     }
-    ctx.strokeStyle = fwMode === 'v1' ? 'rgba(248,113,113,0.75)' : 'rgba(45,212,191,0.8)';
-    ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.strokeStyle = 'rgba(14,165,233,0.46)';
+    ctx.lineWidth = 5.4 * u;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = fwMode === 'v1' ? 'rgba(248,113,113,0.92)' : 'rgba(37,99,235,0.94)';
+    ctx.lineWidth = 2.25 * u;
+    ctx.stroke();
+
+    const [hx, hy] = toPx(trail[trail.length - 1].x, trail[trail.length - 1].y);
+    const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, 9 * u);
+    hg.addColorStop(0, 'rgba(96,165,250,0.85)');
+    hg.addColorStop(0.45, 'rgba(37,99,235,0.40)');
+    hg.addColorStop(1, 'rgba(37,99,235,0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(hx, hy, 9 * u, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Obstacles
+  if (ghost.length > 1){
+    ctx.setLineDash([7.2 * u, 5.6 * u]);
+    ctx.beginPath();
+    const [gx0, gy0] = toPx(ghost[0].x, ghost[0].y);
+    ctx.moveTo(gx0, gy0);
+    for (let i = 1; i < ghost.length; i++){
+      const [gx, gy] = toPx(ghost[i].x, ghost[i].y);
+      ctx.lineTo(gx, gy);
+    }
+    ctx.strokeStyle = 'rgba(234,179,8,0.88)';
+    ctx.lineWidth = 2.15 * u;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.restore();
+
+  // Glowing amber start waypoint.
+  const start = ghost.length ? ghost[0] : teachStartPose;
+  const [mx, my] = toPx(start.x, start.y);
+  const glowR = 19 * u;
+  const glow = ctx.createRadialGradient(mx, my, 0, mx, my, glowR);
+  glow.addColorStop(0, 'rgba(245,158,11,0.55)');
+  glow.addColorStop(0.45, 'rgba(245,158,11,0.20)');
+  glow.addColorStop(1, 'rgba(245,158,11,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(mx, my, glowR, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(mx, my, 4.6 * u, 0, Math.PI * 2);
+  ctx.fillStyle = '#F59E0B'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 1.4 * u; ctx.stroke();
+  ctx.beginPath(); ctx.arc(mx, my, 8.5 * u, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(245,158,11,0.48)'; ctx.lineWidth = 1.2 * u; ctx.stroke();
+}
+
+function drawObstaclesAndSensors(){
+  const u = 1 / renderScale;
   for (const o of obstacles){
     const [ox, oy] = toPx(o.x, o.y);
     const or = o.r * panelCfg.pxPerM;
+    ctx.save();
+    ctx.shadowColor = 'rgba(30,35,42,0.40)'; ctx.shadowBlur = 7; ctx.shadowOffsetX = 3; ctx.shadowOffsetY = 4;
     ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2);
-    ctx.fillStyle = '#334155'; ctx.fill();
-    ctx.lineWidth = 2.5; ctx.strokeStyle = '#fbbf24'; ctx.stroke();
-    ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('OBS', ox, oy + 3.5);
+    ctx.fillStyle = '#3A4658'; ctx.fill();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2);
+    ctx.lineWidth = 2.1 * u; ctx.strokeStyle = '#F59E0B'; ctx.stroke();
+    ctx.fillStyle = '#FBBF24'; ctx.font = `800 ${9.5 * u}px system-ui,sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('OBS', ox, oy + 0.4);
   }
 
-  // Sensor ground footprints
   for (const spot of [robot.frontSpot, robot.leftSpot]){
     if (!spot) continue;
     const [fx, fy] = toPx(spot.x, spot.y);
-    ctx.beginPath(); ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = spot.hz ? '#f87171' : '#2dd4bf';
-    ctx.fill();
+    const rr = 4.3 * u;
+    const c = spot.hz ? '248,113,113' : '45,212,191';
+    const g = ctx.createRadialGradient(fx, fy, 0, fx, fy, rr * 2.2);
+    g.addColorStop(0, `rgba(${c},0.62)`); g.addColorStop(1, `rgba(${c},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(fx, fy, rr * 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(fx, fy, rr * 0.55, 0, Math.PI * 2);
+    ctx.fillStyle = spot.hz ? '#F87171' : '#2DD4BF'; ctx.fill();
   }
+}
 
-  // Render exact 8x8 in 4WD hardware prototype
+function drawRobot(){
   const [rx, ry] = toPx(robot.x, robot.y);
+  const S = panelCfg.pxPerM;
+  const u = 1 / renderScale;
+  const cL = CHASSIS_L * S, cW = CHASSIS_W * S;
+  const wDiam = 0.065 * S, wWid = 0.026 * S;
+  const wAx = (L_WB / 2) * S, wTr = (W_TRACK / 2) * S;
+
+  // Contact shadow on the glass.
+  ctx.save();
+  ctx.translate(rx + 3.2, ry + 4.6);
+  ctx.rotate(-robot.ang);
+  ctx.fillStyle = 'rgba(4,10,18,0.30)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, cL * 0.56, cW * 0.56, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   ctx.save();
   ctx.translate(rx, ry);
   // Canvas Y is down, world ang is +CCW from +X -> canvas rotate = -ang
   ctx.rotate(-robot.ang);
 
-  const S = panelCfg.pxPerM;
-  const cL = CHASSIS_L * S, cW = CHASSIS_W * S;
-  const wDiam = 0.065 * S, wWid = 0.026 * S;
-  const wAx = (L_WB / 2) * S, wTr = (W_TRACK / 2) * S;
+  // Dark two-deck chassis with blue and yellow accents.
+  const body = ctx.createLinearGradient(-cL / 2, -cW / 2, cL / 2, cW / 2);
+  body.addColorStop(0, fellOff ? '#7F1D1D' : '#334155');
+  body.addColorStop(0.45, fellOff ? '#601A1A' : '#1E293B');
+  body.addColorStop(1, '#0B1220');
+  ctx.fillStyle = body;
+  roundRectPath(-cL / 2, -cW / 2, cL, cW, Math.max(3, cL * 0.035));
+  ctx.fill();
+  ctx.strokeStyle = robot.braked ? '#FBBF24' : 'rgba(56,189,248,0.85)';
+  ctx.lineWidth = Math.max(1.1, 1.6 * u);
+  ctx.stroke();
 
-  // 4 yellow-hub 65mm rubber tires
+  // Blue side rails + yellow leading edge.
+  ctx.fillStyle = 'rgba(37,99,235,0.82)';
+  ctx.fillRect(-cL * 0.47, -cW * 0.49, cL * 0.94, cW * 0.045);
+  ctx.fillRect(-cL * 0.47, cW * 0.445, cL * 0.94, cW * 0.045);
+  ctx.fillStyle = 'rgba(234,179,8,0.92)';
+  ctx.fillRect(cL * 0.455, -cW * 0.40, cW * 0.055, cW * 0.80);
+
+  // Four 65 mm rubber tyres, shown in their wheel wells so the 4WD layout
+  // stays legible from above. Yellow hubs and tread blocks read at 300–400%.
   for (const wx of [-wAx, wAx]){
     for (const wy of [-wTr, wTr]){
-      ctx.fillStyle = '#0b0f17';
-      ctx.fillRect(wx - wDiam / 2, wy - wWid / 2, wDiam, wWid);
-      ctx.fillStyle = '#eab308';
-      ctx.fillRect(wx - wDiam * 0.28, wy - wWid * 0.35, wDiam * 0.56, wWid * 0.7);
+      ctx.beginPath();
+      ctx.ellipse(wx, wy, wDiam * 0.63, wWid * 0.82, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(2,5,9,0.52)';
+      ctx.fill();
+
+      ctx.fillStyle = '#0A0E14';
+      roundRectPath(wx - wDiam / 2, wy - wWid / 2, wDiam, wWid, Math.max(2, wWid * 0.2));
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(2,5,9,0.95)'; ctx.lineWidth = 0.8 * u; ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(148,163,184,0.26)'; ctx.lineWidth = 0.8 * u;
+      ctx.beginPath();
+      for (let t = -2; t <= 2; t++){
+        const tx = wx + t * wDiam * 0.16;
+        ctx.moveTo(tx, wy - wWid * 0.40); ctx.lineTo(tx, wy + wWid * 0.40);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(148,163,184,0.42)'; ctx.lineWidth = 0.9 * u;
+      roundRectPath(wx - wDiam / 2, wy - wWid / 2, wDiam, wWid, Math.max(2, wWid * 0.2));
+      ctx.stroke();
+
+      ctx.beginPath(); ctx.arc(wx, wy, wWid * 0.30, 0, Math.PI * 2);
+      ctx.fillStyle = '#EAB308'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 0.7 * u; ctx.stroke();
+      ctx.beginPath(); ctx.arc(wx - wWid * 0.08, wy - wWid * 0.08, wWid * 0.09, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.72)'; ctx.fill();
     }
   }
 
-  // Left HC-SR04 lateral outrigger bracket (+Y is left -> -Y in canvas after -ang rotation)
+  // Left HC-SR04 lateral outrigger, sitting above the chassis so both
+  // transducers stay visible at every zoom level.
   const lmx = LEFT_MX * S, lmy = -LEFT_MY * S;
-  ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5;
-  ctx.fillRect(lmx - 6, lmy - 9, 12, 18);
-  ctx.strokeRect(lmx - 6, lmy - 9, 12, 18);
+  ctx.fillStyle = '#182335'; ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 1.2 * u;
+  roundRectPath(lmx - 7, lmy - 10.5, 14, 21, 2.6);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(lmx, lmy - 4.4, 2.2, 0, Math.PI * 2);
+  ctx.fillStyle = '#7DD3FC'; ctx.fill();
+  ctx.beginPath(); ctx.arc(lmx, lmy + 4.4, 2.2, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Clear acrylic/PETG 2-deck chassis
-  ctx.fillStyle = fellOff ? 'rgba(127,29,29,0.75)' : 'rgba(148,163,184,0.28)';
-  ctx.strokeStyle = robot.braked ? '#fbbf24' : '#2dd4bf';
-  ctx.lineWidth = 2;
-  ctx.fillRect(-cL / 2, -cW / 2, cL, cW);
-  ctx.strokeRect(-cL / 2, -cW / 2, cL, cW);
+  // Upper clear deck plate.
+  ctx.fillStyle = 'rgba(148,163,184,0.16)';
+  roundRectPath(-cL * 0.44, -cW * 0.42, cL * 0.80, cW * 0.84, 2.5);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(203,213,225,0.22)'; ctx.lineWidth = 0.7 * u; ctx.stroke();
 
-  // Blue rear 2S 18650 battery pack & front silver 2S pack
-  ctx.fillStyle = '#0284c7';
-  ctx.fillRect(-cL * 0.44, -cW * 0.30, cL * 0.16, cW * 0.60);
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillRect(cL * 0.16, -cW * 0.28, cL * 0.16, cW * 0.56);
+  // Rear blue 2S pack and front silver pack.
+  ctx.fillStyle = '#0369A1';
+  roundRectPath(-cL * 0.43, -cW * 0.29, cL * 0.155, cW * 0.58, 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(125,211,252,0.7)'; ctx.lineWidth = 0.6 * u; ctx.stroke();
+  ctx.fillStyle = '#AAB2BC';
+  roundRectPath(cL * 0.17, -cW * 0.27, cL * 0.155, cW * 0.54, 2);
+  ctx.fill();
 
-  // ESP32-S3 red power LED glow
-  ctx.beginPath(); ctx.arc(-cL * 0.18, 0, 3.2, 0, Math.PI * 2);
-  ctx.fillStyle = '#ef4444'; ctx.fill();
+  // ESP32-S3 board and red power LED.
+  ctx.fillStyle = '#123047';
+  roundRectPath(-cL * 0.12, -cW * 0.17, cL * 0.22, cW * 0.34, 1.8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56,189,248,0.45)'; ctx.lineWidth = 0.55 * u; ctx.stroke();
+  ctx.beginPath(); ctx.arc(-cL * 0.18, 0, Math.max(1.8, 2.4 * u), 0, Math.PI * 2);
+  ctx.fillStyle = '#EF4444'; ctx.fill();
+  ctx.beginPath(); ctx.arc(-cL * 0.18, 0, Math.max(4.2, 5.5 * u), 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(239,68,68,0.18)'; ctx.fill();
 
-  // Front 140mm brown bristle roller brush
-  const rPos = X_ROLLER * S, rWid = W_ROLLER * S;
-  ctx.fillStyle = robot.rollerOn ? '#b45309' : '#57534e';
-  ctx.strokeStyle = robot.rollerOn ? '#2dd4bf' : '#78716c';
-  ctx.lineWidth = 1.6;
-  ctx.fillRect(rPos - 0.022 * S, -rWid / 2, 0.044 * S, rWid);
-  ctx.strokeRect(rPos - 0.022 * S, -rWid / 2, 0.044 * S, rWid);
+  // Front light-grey microfiber roller, visibly spinning when active.
+  const rPos = X_ROLLER * S, rWid = W_ROLLER * S, rThk = 0.044 * S;
+  ctx.fillStyle = 'rgba(4,10,18,0.22)';
+  roundRectPath(rPos - rThk / 2 + 2.5, -rWid / 2 + 3.5, rThk, rWid, 3);
+  ctx.fill();
 
-  // Front HC-SR04 nose bracket
+  const roller = ctx.createLinearGradient(rPos - rThk / 2, 0, rPos + rThk / 2, 0);
+  roller.addColorStop(0, robot.rollerOn ? '#F1F3F5' : '#D4D7DB');
+  roller.addColorStop(0.45, robot.rollerOn ? '#D9DDE1' : '#B7BCC2');
+  roller.addColorStop(1, robot.rollerOn ? '#AEB5BC' : '#969DA5');
+  ctx.fillStyle = roller;
+  roundRectPath(rPos - rThk / 2, -rWid / 2, rThk, rWid, 3);
+  ctx.fill();
+
+  ctx.save();
+  roundRectPath(rPos - rThk / 2, -rWid / 2, rThk, rWid, 3);
+  ctx.clip();
+  const spin = robot.rollerOn ? (simTime * Math.max(2, robot.rollerOmega) * 1.35) % 1 : 0;
+  ctx.strokeStyle = robot.rollerOn ? 'rgba(255,255,255,0.58)' : 'rgba(255,255,255,0.24)';
+  ctx.lineWidth = Math.max(0.5, 0.8 * u);
+  for (let i = 0; i < 20; i++){
+    const yy = -rWid / 2 + ((i + spin) / 20) * rWid;
+    ctx.beginPath();
+    ctx.moveTo(rPos - rThk / 2 + 1, yy);
+    ctx.lineTo(rPos + rThk / 2 - 1, yy + 2.4);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = robot.rollerOn ? '#2DD4BF' : '#6B7280';
+  ctx.lineWidth = Math.max(0.9, 1.25 * u);
+  roundRectPath(rPos - rThk / 2, -rWid / 2, rThk, rWid, 3);
+  ctx.stroke();
+
+  // Front HC-SR04 nose bracket with twin transducers.
   const fmx = FRONT_MX * S;
-  ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#2dd4bf';
-  ctx.fillRect(fmx - 5, -10, 10, 20);
-  ctx.strokeRect(fmx - 5, -10, 10, 20);
+  ctx.fillStyle = '#0F172A'; ctx.strokeStyle = '#2DD4BF'; ctx.lineWidth = 0.9 * u;
+  roundRectPath(fmx - 5.5, -11, 11, 22, 2.2);
+  ctx.fill(); ctx.stroke();
+  for (const sy of [-5.4, 5.4]){
+    ctx.beginPath(); ctx.arc(fmx, sy, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#CBD5E1'; ctx.fill();
+    ctx.strokeStyle = 'rgba(15,23,42,0.7)'; ctx.lineWidth = 0.5 * u; ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawScene(){
+  ctx.setTransform(viewDpr, 0, 0, viewDpr, 0, 0);
+  ctx.clearRect(0, 0, viewW, viewH);
+
+  // Surrounding roof concrete remains visible when zoomed out or panned.
+  const surround = ctx.createLinearGradient(0, 0, viewW, viewH);
+  surround.addColorStop(0, '#C4C0B8');
+  surround.addColorStop(1, '#ACA89F');
+  ctx.fillStyle = surround;
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  const s = fitScale * camera.zoom;
+  renderScale = s;
+  renderView = {
+    x0: camera.cx - viewW / (2 * s),
+    y0: camera.cy - viewH / (2 * s),
+    x1: camera.cx + viewW / (2 * s),
+    y1: camera.cy + viewH / (2 * s)
+  };
+
+  ctx.save();
+  ctx.translate(viewW / 2, viewH / 2);
+  ctx.scale(s, s);
+  ctx.translate(-camera.cx, -camera.cy);
+
+  drawDeck();
+  drawParapet();
+  drawMountClamps();
+  drawPanel();
+  drawTrajectories();
+  drawObstaclesAndSensors();
+  drawRobot();
 
   ctx.restore();
 }
@@ -1648,7 +2510,7 @@ $('btnResume').onclick = () => {
   if (robot.mode === 'OVERRIDE' && (robot.frozenAuto || robot.frozenReplay)){ robot.ovSub = 'RECHECK'; robot.ovT = simTime; }
   else if (!robot.autoRun && !robot.repActive) startAuto();
 };
-$('btnResetDust').onclick = () => { dustGrid.fill(1); obstacles = []; };
+$('btnResetDust').onclick = () => { dustGrid.fill(1); obstacles = []; dustDirty = true; };
 $('btnTeachRec').onclick = toggleTeachRecord;
 $('btnTeachPlay').onclick = startTeachReplay;
 $('btnTeachPose').onclick = () => {
@@ -1681,18 +2543,96 @@ $('selMu').addEventListener('change', () => {
   $('vMu').textContent = v + (v==='0.85'?' (Dry)':v==='0.78'?' (Dusty)':' (Wet)');
 });
 
-canvas.addEventListener('click', e => {
-  const r = canvas.getBoundingClientRect();
-  const px = (e.clientX - r.left) * (canvas.width / r.width);
-  const py = (e.clientY - r.top) * (canvas.height / r.height);
-  const mx = (px - panelCfg.padX) / panelCfg.pxPerM;
-  const my = panelCfg.lenM - (py - panelCfg.padY) / panelCfg.pxPerM;
-  const idx = obstacles.findIndex(o => Math.hypot(o.x - mx, o.y - my) <= o.r + 0.04);
+// ---- Pointer pan, wheel zoom, and click-to-place obstacles ----
+let panState = null;
+
+function toggleObstacleAt(clientX, clientY){
+  const p = clientToWorld(clientX, clientY);
+  const idx = obstacles.findIndex(o => Math.hypot(o.x - p.x, o.y - p.y) <= o.r + 0.04);
   if (idx >= 0) obstacles.splice(idx, 1);
-  else if (onPanel(mx, my)) obstacles.push({ x: mx, y: my, r: 0.055, h: 0.045 });
+  else if (onPanel(p.x, p.y)) obstacles.push({ x: p.x, y: p.y, r: 0.055, h: 0.045 });
+}
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0 && e.button !== 1) return;
+  canvas.setPointerCapture(e.pointerId);
+  panState = {
+    id: e.pointerId, button: e.button,
+    x: e.clientX, y: e.clientY,
+    startX: e.clientX, startY: e.clientY,
+    moved: false
+  };
+  canvas.classList.add('dragging');
+  e.preventDefault();
 });
 
+canvas.addEventListener('pointermove', e => {
+  if (!panState || e.pointerId !== panState.id) return;
+  if (Math.hypot(e.clientX - panState.startX, e.clientY - panState.startY) > 3) panState.moved = true;
+  if (panState.moved){
+    const rect = canvas.getBoundingClientRect();
+    const dx = (e.clientX - panState.x) * (viewW / Math.max(1, rect.width));
+    const dy = (e.clientY - panState.y) * (viewH / Math.max(1, rect.height));
+    const s = fitScale * camera.zoom;
+    camera.cx -= dx / s;
+    camera.cy -= dy / s;
+    camTarget.cx = camera.cx;
+    camTarget.cy = camera.cy;
+    clampCamTarget();
+    camera.cx = camTarget.cx;
+    camera.cy = camTarget.cy;
+  }
+  panState.x = e.clientX;
+  panState.y = e.clientY;
+  e.preventDefault();
+});
+
+function endPan(e){
+  if (!panState || e.pointerId !== panState.id) return;
+  const wasClick = !panState.moved && panState.button === 0;
+  const wasLeft = panState.button === 0;
+  panState = null;
+  canvas.classList.remove('dragging');
+  if (wasClick && wasLeft) toggleObstacleAt(e.clientX, e.clientY);
+}
+canvas.addEventListener('pointerup', endPan);
+canvas.addEventListener('pointercancel', e => {
+  if (!panState || e.pointerId !== panState.id) return;
+  panState = null;
+  canvas.classList.remove('dragging');
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (viewW / Math.max(1, rect.width));
+  const my = (e.clientY - rect.top) * (viewH / Math.max(1, rect.height));
+  zoomAt(mx, my, camTarget.zoom + (e.deltaY > 0 ? -0.1 : 0.1));
+}, { passive: false });
+
+$('vpZoomIn').onclick = () => zoomAt(viewW / 2, viewH / 2, camTarget.zoom + 0.1);
+$('vpZoomOut').onclick = () => zoomAt(viewW / 2, viewH / 2, camTarget.zoom - 0.1);
+$('vpZoomReset').onclick = () => resetView(true);
+$('vpFitPanel').onclick = fitPanelView;
+
 window.addEventListener('keydown', e => {
+  const tag = (e.target && e.target.tagName) || '';
+  const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey){
+    if (e.key === '+' || e.code === 'NumpadAdd'){
+      e.preventDefault(); zoomAt(viewW / 2, viewH / 2, camTarget.zoom + 0.1); return;
+    }
+    if (e.key === '-' || e.code === 'NumpadSubtract'){
+      e.preventDefault(); zoomAt(viewW / 2, viewH / 2, camTarget.zoom - 0.1); return;
+    }
+    if (e.key === '0' || e.code === 'Numpad0' || e.code === 'Digit0'){
+      e.preventDefault(); resetView(true); return;
+    }
+    if (e.code === 'KeyF'){
+      e.preventDefault(); fitPanelView(); return;
+    }
+  }
   if (e.code === 'Space'){
     e.preventDefault();
     if (robot.recActive) toggleTeachRecord();
@@ -1715,6 +2655,7 @@ let lastTs = performance.now(), uiTick = 0;
 function loop(ts){
   const rawDt = Math.min(0.04, (ts - lastTs) / 1000);
   lastTs = ts;
+  updateCamera(rawDt);
   const simDt = rawDt * Number($('slSimSpd').value);
   const steps = Math.max(1, Math.ceil(simDt / 0.002));
   const subDt = simDt / steps;
@@ -1722,6 +2663,25 @@ function loop(ts){
   drawScene();
   if (++uiTick % 3 === 0){ drawScope(); updateKpis(); }
   requestAnimationFrame(loop);
+}
+
+let resizeRaf = 0;
+function requestViewportResize(){
+  cancelAnimationFrame(resizeRaf);
+  resizeRaf = requestAnimationFrame(() => resizeViewport(false));
+}
+window.addEventListener('resize', requestViewportResize);
+window.addEventListener('load', () => resizeViewport(false));
+let lastStageW = 0;
+if (typeof ResizeObserver !== 'undefined'){
+  const ro = new ResizeObserver(entries => {
+    const w = entries[0] && entries[0].contentRect ? entries[0].contentRect.width : 0;
+    if (w > 0 && Math.abs(w - lastStageW) > 2){
+      lastStageW = w;
+      requestViewportResize();
+    }
+  });
+  ro.observe(document.querySelector('.sim-stage'));
 }
 
 resetRobot(false);
