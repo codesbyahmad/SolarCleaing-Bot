@@ -1,0 +1,893 @@
+{
+  "version": "3.0.0",
+  "panel_spec": {
+    "model": "Canadian Solar 610W N-Type TOPCon",
+    "length_m": 2.382,
+    "width_m": 1.134,
+    "frame_h_m": 0.03,
+    "bezel_m": 0.012,
+    "mass_kg": 33.6
+  },
+  "mc_split": {
+    "train_seed_start": 1,
+    "train_trials": 80,
+    "test_seed_start": 1001,
+    "test_trials": 300
+  },
+  "mc_test_summary": {
+    "v2.1": {
+      "n": 300,
+      "survival_pct": {
+        "mean": 95.67,
+        "ci95": 2.36,
+        "lo": 92.73,
+        "hi": 97.45,
+        "falls": 13
+      },
+      "duration_s": {
+        "mean": 53.3714,
+        "sd": 10.5181,
+        "ci95": 1.2169
+      },
+      "coverage_pct": {
+        "mean": 52.6678,
+        "sd": 9.2199,
+        "ci95": 1.0667
+      },
+      "lane_count": {
+        "mean": 4.7422,
+        "sd": 0.8986,
+        "ci95": 0.104
+      },
+      "lane_spacing_mm": {
+        "mean": 188.8151,
+        "sd": 71.1202,
+        "ci95": 8.2426
+      },
+      "lane_spacing_err_mm": {
+        "mean": 110.7776,
+        "sd": 36.9854,
+        "ci95": 4.2865
+      },
+      "lane_spacing_err_pct": {
+        "mean": 87.9187,
+        "sd": 29.3531,
+        "ci95": 3.4019
+      },
+      "lane_heading_err_deg": {
+        "mean": 11.6966,
+        "sd": 18.6036,
+        "ci95": 2.1523
+      },
+      "backoff_clearance_cm": {
+        "mean": 19.6185,
+        "sd": 0.9752,
+        "ci95": 0.1128
+      },
+      "turn_aborts": {
+        "mean": 0.0,
+        "sd": 0.0,
+        "ci95": 0.0
+      },
+      "max_exec_fwd_pwm": {
+        "mean": 0.0,
+        "sd": 0.0,
+        "ci95": 0.0
+      },
+      "false_aborts": {
+        "mean": 0.0033,
+        "sd": 0.0577,
+        "ci95": 0.0065
+      },
+      "mean_overshoot_cm": {
+        "mean": 0.3947,
+        "sd": 0.2598,
+        "ci95": 0.0294
+      },
+      "rms_jerk_mps3": {
+        "mean": 70.4307,
+        "sd": 8.7587,
+        "ci95": 0.9911
+      },
+      "peak_accel_mps2": {
+        "mean": 10.9137,
+        "sd": 0.6881,
+        "ci95": 0.0779
+      },
+      "energy_wh": {
+        "mean": 0.1566,
+        "sd": 0.0322,
+        "ci95": 0.0036
+      },
+      "bad_stiction_total": 0,
+      "speed_cap_violations_total": 0,
+      "max_exec_fwd_pwm_overall": 0,
+      "user_fwd_pwm_cap": 0,
+      "fault_count": 0
+    },
+    "v2.2_ramp_only": {
+      "n": 300,
+      "survival_pct": {
+        "mean": 97.67,
+        "ci95": 1.8,
+        "lo": 95.26,
+        "hi": 98.87,
+        "falls": 7
+      },
+      "duration_s": {
+        "mean": 54.0269,
+        "sd": 16.6861,
+        "ci95": 1.9106
+      },
+      "coverage_pct": {
+        "mean": 34.2961,
+        "sd": 7.0552,
+        "ci95": 0.8079
+      },
+      "lane_count": {
+        "mean": 4.8294,
+        "sd": 2.6207,
+        "ci95": 0.3001
+      },
+      "lane_spacing_mm": {
+        "mean": 284.1853,
+        "sd": 162.5652,
+        "ci95": 18.6144
+      },
+      "lane_spacing_err_mm": {
+        "mean": 229.498,
+        "sd": 96.5113,
+        "ci95": 11.051
+      },
+      "lane_spacing_err_pct": {
+        "mean": 182.1411,
+        "sd": 76.5965,
+        "ci95": 8.7706
+      },
+      "lane_heading_err_deg": {
+        "mean": 16.5005,
+        "sd": 10.6383,
+        "ci95": 1.2181
+      },
+      "backoff_clearance_cm": {
+        "mean": 15.1333,
+        "sd": 1.8091,
+        "ci95": 0.2072
+      },
+      "turn_aborts": {
+        "mean": 0.9167,
+        "sd": 1.2866,
+        "ci95": 0.1456
+      },
+      "max_exec_fwd_pwm": {
+        "mean": 140.0,
+        "sd": 0.0,
+        "ci95": 0.0
+      },
+      "false_aborts": {
+        "mean": 0.0033,
+        "sd": 0.0577,
+        "ci95": 0.0065
+      },
+      "mean_overshoot_cm": {
+        "mean": 0.1138,
+        "sd": 0.1205,
+        "ci95": 0.0136
+      },
+      "rms_jerk_mps3": {
+        "mean": 60.334,
+        "sd": 7.1508,
+        "ci95": 0.8092
+      },
+      "peak_accel_mps2": {
+        "mean": 9.6425,
+        "sd": 0.4286,
+        "ci95": 0.0485
+      },
+      "energy_wh": {
+        "mean": 0.129,
+        "sd": 0.0385,
+        "ci95": 0.0044
+      },
+      "bad_stiction_total": 0,
+      "speed_cap_violations_total": 0,
+      "max_exec_fwd_pwm_overall": 140,
+      "user_fwd_pwm_cap": 140,
+      "fault_count": 23
+    },
+    "v2.2_sched_only": {
+      "n": 300,
+      "survival_pct": {
+        "mean": 92.67,
+        "ci95": 2.98,
+        "lo": 89.15,
+        "hi": 95.11,
+        "falls": 22
+      },
+      "duration_s": {
+        "mean": 134.54,
+        "sd": 28.6419,
+        "ci95": 3.3669
+      },
+      "coverage_pct": {
+        "mean": 66.9397,
+        "sd": 10.2367,
+        "ci95": 1.2034
+      },
+      "lane_count": {
+        "mean": 7.8309,
+        "sd": 1.4681,
+        "ci95": 0.1726
+      },
+      "lane_spacing_mm": {
+        "mean": 110.1008,
+        "sd": 29.9534,
+        "ci95": 3.5275
+      },
+      "lane_spacing_err_mm": {
+        "mean": 73.1031,
+        "sd": 37.1845,
+        "ci95": 4.379
+      },
+      "lane_spacing_err_pct": {
+        "mean": 58.0182,
+        "sd": 29.5112,
+        "ci95": 3.4754
+      },
+      "lane_heading_err_deg": {
+        "mean": 4.9234,
+        "sd": 5.2735,
+        "ci95": 0.6199
+      },
+      "backoff_clearance_cm": {
+        "mean": 25.0663,
+        "sd": 1.8922,
+        "ci95": 0.2224
+      },
+      "turn_aborts": {
+        "mean": 0.4533,
+        "sd": 0.9579,
+        "ci95": 0.1084
+      },
+      "max_exec_fwd_pwm": {
+        "mean": 140.0,
+        "sd": 0.0,
+        "ci95": 0.0
+      },
+      "false_aborts": {
+        "mean": 0.0067,
+        "sd": 0.0815,
+        "ci95": 0.0092
+      },
+      "mean_overshoot_cm": {
+        "mean": 0.0324,
+        "sd": 0.0614,
+        "ci95": 0.007
+      },
+      "rms_jerk_mps3": {
+        "mean": 56.5741,
+        "sd": 6.9705,
+        "ci95": 0.7888
+      },
+      "peak_accel_mps2": {
+        "mean": 9.2806,
+        "sd": 0.1813,
+        "ci95": 0.0205
+      },
+      "energy_wh": {
+        "mean": 0.3026,
+        "sd": 0.064,
+        "ci95": 0.0072
+      },
+      "bad_stiction_total": 0,
+      "speed_cap_violations_total": 0,
+      "max_exec_fwd_pwm_overall": 140,
+      "user_fwd_pwm_cap": 184,
+      "fault_count": 9
+    },
+    "v2.2_full": {
+      "n": 300,
+      "survival_pct": {
+        "mean": 94.33,
+        "ci95": 2.66,
+        "lo": 91.11,
+        "hi": 96.43,
+        "falls": 17
+      },
+      "duration_s": {
+        "mean": 133.0537,
+        "sd": 25.7316,
+        "ci95": 2.998
+      },
+      "coverage_pct": {
+        "mean": 68.671,
+        "sd": 9.4956,
+        "ci95": 1.1063
+      },
+      "lane_count": {
+        "mean": 7.4452,
+        "sd": 1.3045,
+        "ci95": 0.152
+      },
+      "lane_spacing_mm": {
+        "mean": 121.289,
+        "sd": 25.5744,
+        "ci95": 2.9903
+      },
+      "lane_spacing_err_mm": {
+        "mean": 64.3898,
+        "sd": 35.2883,
+        "ci95": 4.126
+      },
+      "lane_spacing_err_pct": {
+        "mean": 51.103,
+        "sd": 28.0061,
+        "ci95": 3.2746
+      },
+      "lane_heading_err_deg": {
+        "mean": 4.875,
+        "sd": 4.758,
+        "ci95": 0.5544
+      },
+      "backoff_clearance_cm": {
+        "mean": 24.3444,
+        "sd": 2.0432,
+        "ci95": 0.2381
+      },
+      "turn_aborts": {
+        "mean": 0.68,
+        "sd": 1.0301,
+        "ci95": 0.1166
+      },
+      "max_exec_fwd_pwm": {
+        "mean": 139.96,
+        "sd": 0.6928,
+        "ci95": 0.0784
+      },
+      "false_aborts": {
+        "mean": 0.01,
+        "sd": 0.0997,
+        "ci95": 0.0113
+      },
+      "mean_overshoot_cm": {
+        "mean": 0.0327,
+        "sd": 0.059,
+        "ci95": 0.0067
+      },
+      "rms_jerk_mps3": {
+        "mean": 51.7892,
+        "sd": 5.9864,
+        "ci95": 0.6774
+      },
+      "peak_accel_mps2": {
+        "mean": 9.0164,
+        "sd": 0.2958,
+        "ci95": 0.0335
+      },
+      "energy_wh": {
+        "mean": 0.2944,
+        "sd": 0.0558,
+        "ci95": 0.0063
+      },
+      "bad_stiction_total": 0,
+      "speed_cap_violations_total": 0,
+      "max_exec_fwd_pwm_overall": 140,
+      "user_fwd_pwm_cap": 140,
+      "fault_count": 5
+    }
+  },
+  "deterministic_610w_22deg": {
+    "v2.1": {
+      "variant": "v2.1",
+      "duration_s": 59.84,
+      "coverage_pct": 60.4,
+      "cleaned_m2": 1.631,
+      "fell_off": false,
+      "survived": true,
+      "fall_reason": "",
+      "false_aborts": 0,
+      "edge_stops": 5,
+      "obs_stops": 0,
+      "turn_aborts": 0,
+      "lane_count": 5,
+      "lane_spacing_mm": 197.55,
+      "lane_spacing_err_mm": 102.87,
+      "lane_spacing_err_pct": 81.64,
+      "lane_heading_err_deg": 4.828,
+      "backoff_clearance_cm": 19.56,
+      "min_backoff_clearance_cm": 10.21,
+      "max_exec_fwd_pwm": 0,
+      "user_fwd_pwm_cap": 0,
+      "max_exec_turn_pwm": 0,
+      "user_turn_pwm_cap": 0,
+      "speed_cap_violations": 0,
+      "speed_floor_warn": false,
+      "mission_done": true,
+      "mean_overshoot_cm": 0.188,
+      "rms_jerk_mps3": 69.524,
+      "peak_accel_mps2": 11.098,
+      "energy_wh": 0.1806,
+      "energy_j": 650.25,
+      "bad_stiction": 0,
+      "left_mode_detected": "SURFACE",
+      "baseline_cm": 6,
+      "edge_thresh_cm": 9,
+      "learned_up_ms": 0,
+      "learned_dn_ms": 0,
+      "end_mode": 0,
+      "end_phase": 7,
+      "end_fault": 0,
+      "override_count": 0,
+      "resume_count": 0,
+      "manual_retreats": 0,
+      "manual_self_armed": false,
+      "teach_count": 0,
+      "replay_runs": 0,
+      "replay_hazard_paused": false,
+      "final_x_m": 1.0086,
+      "final_y_m": 1.9394,
+      "final_ang_deg": -6.35,
+      "final_lane": 5,
+      "core": null
+    },
+    "v2.2_full": {
+      "variant": "v2.2_full",
+      "duration_s": 157.26,
+      "coverage_pct": 73.99,
+      "cleaned_m2": 1.999,
+      "fell_off": false,
+      "survived": true,
+      "fall_reason": "",
+      "false_aborts": 0,
+      "edge_stops": 9,
+      "obs_stops": 0,
+      "turn_aborts": 0,
+      "lane_count": 9,
+      "lane_spacing_mm": 111.98,
+      "lane_spacing_err_mm": 63.68,
+      "lane_spacing_err_pct": 50.54,
+      "lane_heading_err_deg": 3.252,
+      "backoff_clearance_cm": 26.86,
+      "min_backoff_clearance_cm": 16.47,
+      "max_exec_fwd_pwm": 140,
+      "user_fwd_pwm_cap": 140,
+      "max_exec_turn_pwm": 184,
+      "user_turn_pwm_cap": 184,
+      "speed_cap_violations": 0,
+      "speed_floor_warn": false,
+      "mission_done": true,
+      "mean_overshoot_cm": 0.0,
+      "rms_jerk_mps3": 49.629,
+      "peak_accel_mps2": 9.475,
+      "energy_wh": 0.3523,
+      "energy_j": 1268.13,
+      "bad_stiction": 0,
+      "left_mode_detected": "SURFACE",
+      "baseline_cm": 6,
+      "edge_thresh_cm": 9,
+      "learned_up_ms": 9305,
+      "learned_dn_ms": 9145,
+      "end_mode": 0,
+      "end_phase": 7,
+      "end_fault": 0,
+      "override_count": 0,
+      "resume_count": 0,
+      "manual_retreats": 0,
+      "manual_self_armed": false,
+      "teach_count": 0,
+      "replay_runs": 0,
+      "replay_hazard_paused": false,
+      "final_x_m": 1.0864,
+      "final_y_m": 0.7828,
+      "final_ang_deg": 80.73,
+      "final_lane": 9,
+      "core": null
+    }
+  },
+  "lawnmower_showcase_seeds": [
+    {
+      "seed": 1002,
+      "tilt": 28.87,
+      "mu": 0.879,
+      "drop_mm": 146.9,
+      "lane_count": 7,
+      "coverage_pct": 63.61,
+      "lane_spacing_mm": 125.05,
+      "lane_spacing_err_mm": 90.97,
+      "lane_heading_err_deg": 4.646,
+      "backoff_clearance_cm": 22.61,
+      "duration_s": 136.74,
+      "survived": true
+    },
+    {
+      "seed": 1001,
+      "tilt": 24.11,
+      "mu": 0.765,
+      "drop_mm": 112.4,
+      "lane_count": 7,
+      "coverage_pct": 74.32,
+      "lane_spacing_mm": 127.67,
+      "lane_spacing_err_mm": 36.31,
+      "lane_heading_err_deg": 2.748,
+      "backoff_clearance_cm": 23.95,
+      "duration_s": 128.84,
+      "survived": true
+    },
+    {
+      "seed": 1005,
+      "tilt": 19.08,
+      "mu": 0.893,
+      "drop_mm": 45.4,
+      "lane_count": 7,
+      "coverage_pct": 70.03,
+      "lane_spacing_mm": 139.9,
+      "lane_spacing_err_mm": 78.52,
+      "lane_heading_err_deg": 5.026,
+      "backoff_clearance_cm": 21.67,
+      "duration_s": 125.6,
+      "survived": true
+    }
+  ],
+  "bench_demo_preset": {
+    "variant": "bench",
+    "duration_s": 39.6,
+    "coverage_pct": 44.36,
+    "cleaned_m2": 0.464,
+    "fell_off": false,
+    "survived": true,
+    "fall_reason": "",
+    "false_aborts": 0,
+    "edge_stops": 4,
+    "obs_stops": 0,
+    "turn_aborts": 0,
+    "lane_count": 4,
+    "lane_spacing_mm": 114.66,
+    "lane_spacing_err_mm": 7.06,
+    "lane_spacing_err_pct": 6.42,
+    "lane_heading_err_deg": 1.349,
+    "backoff_clearance_cm": 28.06,
+    "min_backoff_clearance_cm": 15.53,
+    "max_exec_fwd_pwm": 115,
+    "user_fwd_pwm_cap": 115,
+    "max_exec_turn_pwm": 173,
+    "user_turn_pwm_cap": 173,
+    "speed_cap_violations": 0,
+    "speed_floor_warn": false,
+    "mission_done": true,
+    "mean_overshoot_cm": 0.047,
+    "rms_jerk_mps3": 44.334,
+    "peak_accel_mps2": 8.285,
+    "energy_wh": 0.0881,
+    "energy_j": 317.12,
+    "bad_stiction": 0,
+    "left_mode_detected": "SURFACE",
+    "baseline_cm": 6,
+    "edge_thresh_cm": 9,
+    "learned_up_ms": 4388,
+    "learned_dn_ms": 3909,
+    "end_mode": 0,
+    "end_phase": 7,
+    "end_fault": 0,
+    "override_count": 0,
+    "resume_count": 0,
+    "manual_retreats": 0,
+    "manual_self_armed": false,
+    "teach_count": 0,
+    "replay_runs": 0,
+    "replay_hazard_paused": false,
+    "final_x_m": 0.4902,
+    "final_y_m": 0.5429,
+    "final_ang_deg": -86.9,
+    "final_lane": 4,
+    "core": null
+  },
+  "speed_ceiling_tests": {
+    "scenarios": {
+      "Speed_35pct": {
+        "user_speed_pct": 35,
+        "expected_fwd_cap_pwm": 90,
+        "max_exec_fwd_pwm": 90,
+        "user_turn_cap_pwm": 184,
+        "max_exec_turn_pwm": 184,
+        "speed_cap_violations": 0,
+        "speed_floor_warn": true,
+        "expected_floor_warn": true,
+        "lane_count": 9,
+        "lane_spacing_mm": 110.52,
+        "lane_heading_err_deg": 3.772,
+        "backoff_clearance_cm": 27.17,
+        "duration_s": 240.0,
+        "coverage_pct": 64.75,
+        "fell_off": false,
+        "passed": true
+      },
+      "Speed_45pct": {
+        "user_speed_pct": 45,
+        "expected_fwd_cap_pwm": 115,
+        "max_exec_fwd_pwm": 115,
+        "user_turn_cap_pwm": 184,
+        "max_exec_turn_pwm": 184,
+        "speed_cap_violations": 0,
+        "speed_floor_warn": false,
+        "expected_floor_warn": false,
+        "lane_count": 9,
+        "lane_spacing_mm": 103.19,
+        "lane_heading_err_deg": 3.468,
+        "backoff_clearance_cm": 26.65,
+        "duration_s": 187.96,
+        "coverage_pct": 67.99,
+        "fell_off": false,
+        "passed": true
+      },
+      "Speed_55pct": {
+        "user_speed_pct": 55,
+        "expected_fwd_cap_pwm": 140,
+        "max_exec_fwd_pwm": 140,
+        "user_turn_cap_pwm": 184,
+        "max_exec_turn_pwm": 184,
+        "speed_cap_violations": 0,
+        "speed_floor_warn": false,
+        "expected_floor_warn": false,
+        "lane_count": 9,
+        "lane_spacing_mm": 108.01,
+        "lane_heading_err_deg": 2.74,
+        "backoff_clearance_cm": 26.49,
+        "duration_s": 157.7,
+        "coverage_pct": 74.48,
+        "fell_off": false,
+        "passed": true
+      },
+      "MidLane_SliderChange_55_35_45": {
+        "changed_to_35": true,
+        "changed_to_45": true,
+        "max_step_jump_down_pwm": 4,
+        "max_step_jump_up_pwm": 3,
+        "settled_at_35_ok": true,
+        "settled_at_45_ok": true,
+        "speed_cap_violations": 0,
+        "fell_off": false,
+        "passed": true
+      }
+    },
+    "all_passed": true,
+    "total_speed_cap_violations": 0
+  },
+  "override_scenarios": {
+    "scenarios": {
+      "OV1_MidLane": {
+        "passed": true,
+        "fell_off": false,
+        "saw_override": true,
+        "resumed": true,
+        "frozen_lane": 1,
+        "resumed_lane": 1
+      },
+      "OV2_NearEdge": {
+        "passed": true,
+        "fell_off": false,
+        "edge_ward_clamped": true,
+        "reverse_allowed": true,
+        "resumed": true
+      },
+      "OV3_DuringTurn": {
+        "passed": true,
+        "fell_off": false,
+        "saw_override": true,
+        "resumed": true,
+        "frozen_phase": 4,
+        "resumed_phase": 4
+      },
+      "OV4_DuringShift": {
+        "passed": true,
+        "fell_off": false,
+        "saw_override": true,
+        "resumed": true,
+        "frozen_phase": 5,
+        "resumed_phase": 5
+      },
+      "OV5_ReleaseAtEdge": {
+        "passed": true,
+        "fell_off": false,
+        "saw_override": true,
+        "safe_back_on_resume": true
+      },
+      "OV6_WiFiDropInOverride": {
+        "passed": true,
+        "fell_off": false,
+        "saw_override": true,
+        "resumed_after_drop": true
+      },
+      "OV7_SensorDropoutInOverride": {
+        "passed": true,
+        "fell_off": false,
+        "latched_fault": true,
+        "premature_resume_blocked": true,
+        "recovered_after_clear": true
+      }
+    },
+    "all_passed": true,
+    "total_falls": 0
+  },
+  "fault_tests": {
+    "codes": {
+      "FAULT_CAL_INVALID": true,
+      "FAULT_SENSOR_DROPOUT": true,
+      "FAULT_EDGE_GUARD": true,
+      "FAULT_UNDERVOLT": true,
+      "FAULT_RHOLD_LOSS": true,
+      "FAULT_SLIP_PROGRESS": true
+    },
+    "all_passed": true
+  },
+  "parity_test": {
+    "passed": true,
+    "traces": [
+      {
+        "trace_name": "610W_22deg_noisy",
+        "ticks": 2409,
+        "state_mismatch_pct": 0.0,
+        "pwm_mismatch_pct": 0.0,
+        "max_pwm_diff": 0,
+        "bad_stiction": 0,
+        "speed_cap_violations": 0,
+        "passed": true
+      },
+      {
+        "trace_name": "610W_30deg_30mm",
+        "ticks": 2116,
+        "state_mismatch_pct": 0.0,
+        "pwm_mismatch_pct": 0.0,
+        "max_pwm_diff": 0,
+        "bad_stiction": 0,
+        "speed_cap_violations": 0,
+        "passed": true
+      },
+      {
+        "trace_name": "Override_MidLane",
+        "ticks": 720,
+        "state_mismatch_pct": 0.0,
+        "pwm_mismatch_pct": 0.0,
+        "max_pwm_diff": 0,
+        "bad_stiction": 0,
+        "speed_cap_violations": 0,
+        "passed": true
+      },
+      {
+        "trace_name": "Bench_Demo_4L",
+        "ticks": 1502,
+        "state_mismatch_pct": 0.0,
+        "pwm_mismatch_pct": 0.0,
+        "max_pwm_diff": 0,
+        "bad_stiction": 0,
+        "speed_cap_violations": 0,
+        "passed": true
+      },
+      {
+        "trace_name": "Manual_AutoRetreat",
+        "ticks": 427,
+        "state_mismatch_pct": 0.0,
+        "pwm_mismatch_pct": 0.0,
+        "max_pwm_diff": 0,
+        "bad_stiction": 0,
+        "speed_cap_violations": 0,
+        "passed": true
+      }
+    ]
+  },
+  "gates": {
+    "parity_pass": true,
+    "speed_ceiling_pass": true,
+    "override_0_falls": true,
+    "fault_latch_pass": true,
+    "survival_ge_v21": false,
+    "path_heading_le_3deg": false,
+    "path_full_backoff": true,
+    "path_spacing_within_20pct": false,
+    "path_checks_pass": false,
+    "rms_jerk_lower": true,
+    "stiction_zero_violations": true,
+    "runtime_reduction_pct": -149.3,
+    "rms_jerk_reduction_pct": 26.47,
+    "preset_step_mm": 126.0,
+    "v30_teach_guard_pass": true
+  },
+  "v30_teach_and_guard": {
+    "all_passed": true,
+    "manual_guard_passed": true,
+    "teach_repeat_passed": true,
+    "manual_guard": {
+      "MG1_TopEdgeFlatOut": {
+        "passed": true,
+        "fell_off": false,
+        "self_armed": true,
+        "retreats": 1,
+        "settled_y_m": 2.1185,
+        "clearance_from_top_cm": 26.4
+      },
+      "MG2_SteepBottomEdge": {
+        "passed": true,
+        "fell_off": false,
+        "self_armed": true,
+        "retreats": 1,
+        "settled_y_m": 0.1876,
+        "clearance_from_bot_cm": 18.8
+      },
+      "MG3_ObstacleRetreat": {
+        "passed": true,
+        "fell_off": false,
+        "obs_stops": 1,
+        "retreated": true,
+        "reverse_allowed": true
+      },
+      "MG4_LeftOutriggerCliff": {
+        "passed": true,
+        "fell_off": false,
+        "retreats": 1,
+        "final_x_m": 0.166
+      },
+      "MG5_AutoObstacleGuard": {
+        "passed": true,
+        "fell_off": false,
+        "obs_stops": 1
+      }
+    },
+    "teach_repeat": {
+      "TR1_3LaneLawnMower_Noisy": {
+        "passed": true,
+        "segment_count": 10,
+        "segments": [
+          "FWD",
+          "BACK",
+          "TURN_R",
+          "FWD",
+          "TURN_R",
+          "FWD",
+          "TURN_L",
+          "FWD",
+          "TURN_L",
+          "FWD"
+        ],
+        "rec_end_cm": [
+          45.1,
+          159.6
+        ],
+        "rep_end_cm": [
+          43.9,
+          154.7
+        ],
+        "endpoint_err_cm": 5.0,
+        "heading_err_deg": 0.31,
+        "traj_rmse_cm": 1.08,
+        "fell_off": false
+      },
+      "TR2_BatterySag_100to73pct": {
+        "passed": true,
+        "endpoint_err_cm": 4.38,
+        "heading_err_deg": 1.0,
+        "traj_rmse_cm": 2.28,
+        "rec_dur_s": 34.0,
+        "rep_low_batt_dur_s": 36.46
+      },
+      "TR3_BenchTableCurvedSequence": {
+        "passed": true,
+        "segment_count": 5,
+        "endpoint_err_cm": 2.58,
+        "traj_rmse_cm": 0.83
+      },
+      "TR4_UnexpectedObstacleSafeRetreat": {
+        "passed": true,
+        "fell_off": false,
+        "obs_stops": 1,
+        "replay_hazard_paused": true,
+        "settled_y_m": 1.0153
+      },
+      "TR5_OverrideDuringReplay": {
+        "passed": true,
+        "fell_off": false,
+        "saw_override": true,
+        "resumed_replay": true,
+        "mission_done": true
+      }
+    }
+  }
+}

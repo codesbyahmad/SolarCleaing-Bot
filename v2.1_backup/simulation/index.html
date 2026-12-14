@@ -1,0 +1,1071 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SolarCleaner ESP32-S3 — Real-World 4WD Physics &amp; 610W TOPCon Digital Twin</title>
+<style>
+:root{
+  --bg:#06090f; --card:#0e1520; --card2:#131c2b; --line:#1f2d42;
+  --txt:#e6eef9; --mut:#8496b0; --ac:#2dd4bf; --ac2:#38bdf8;
+  --ok:#34d399; --warn:#fbbf24; --bad:#f87171;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--txt);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background-image:radial-gradient(1100px 600px at 50% -15%,#102a42 0,#06090f 65%);
+  min-height:100vh; display:flex; flex-direction:column;
+}
+header{
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:12px; padding:12px 20px; border-bottom:1px solid var(--line);
+  background:rgba(10,15,24,.88); backdrop-filter:blur(8px);
+}
+.brand{display:flex; align-items:center; gap:12px}
+.logo{
+  width:40px; height:40px; border-radius:11px; display:grid; place-items:center;
+  font-weight:900; color:#041519; background:linear-gradient(135deg,var(--ac),var(--ac2));
+  box-shadow:0 0 20px #2dd4bf44;
+}
+.brand h1{margin:0; font-size:15px; letter-spacing:.08em}
+.brand span{font-size:11px; color:var(--mut)}
+.mode-tabs{display:flex; gap:8px; flex-wrap:wrap}
+.tab{
+  padding:8px 14px; border-radius:10px; border:1px solid var(--line);
+  background:var(--card); color:var(--mut); font-weight:700; font-size:12px;
+  cursor:pointer; transition:.15s;
+}
+.tab:hover{border-color:#355070; color:var(--txt)}
+.tab.active.v2{background:linear-gradient(180deg,#0d3330,#091d20); color:var(--ac); border-color:#14b8a6}
+.tab.active.v1{background:linear-gradient(180deg,#3b1318,#1f0b0e); color:var(--bad); border-color:#ef4444}
+.tab.active.man{background:linear-gradient(180deg,#152a48,#0d192c); color:var(--ac2); border-color:#38bdf8}
+
+.workspace{
+  flex:1; display:grid; grid-template-columns:320px 1fr 340px; gap:14px; padding:14px;
+}
+@media(max-width:1200px){ .workspace{grid-template-columns:1fr} }
+.panel{
+  background:linear-gradient(180deg,var(--card),#0a0f18);
+  border:1px solid var(--line); border-radius:16px; padding:14px;
+  display:flex; flex-direction:column; gap:10px;
+}
+.ptitle{
+  font-size:11px; font-weight:800; letter-spacing:.14em; color:var(--mut);
+  text-transform:uppercase; display:flex; justify-content:space-between; align-items:center;
+}
+.btn-row{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+button.act{
+  padding:9px 10px; border-radius:10px; border:1px solid var(--line);
+  font-weight:800; font-size:11.5px; letter-spacing:.05em; cursor:pointer;
+  background:var(--card2); color:var(--txt); transition:.12s;
+}
+button.act.primary{background:linear-gradient(135deg,#14b8a6,#0284c7); color:#03131a; border:none}
+button.act.danger{background:#2c1014; color:var(--bad); border-color:#7f1d1d}
+button.act:hover{filter:brightness(1.15)}
+
+.ctrl{display:flex; flex-direction:column; gap:3px}
+.ctrl label{display:flex; justify-content:space-between; font-size:11px; color:var(--mut); font-weight:600}
+.ctrl label b{color:var(--txt)}
+.ctrl input[type=range], .ctrl select{
+  width:100%; accent-color:var(--ac); background:#090e17; color:var(--txt);
+  border:1px solid var(--line); border-radius:8px; padding:5px; font-size:11.5px;
+}
+
+.scale-box{
+  font-size:10.8px; line-height:1.45; color:var(--mut); background:#090e17;
+  padding:9px; border-radius:10px; border:1px solid var(--line);
+}
+.scale-box b{color:var(--txt)}
+
+.kpis{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.kpi{background:#090e16; border:1px solid var(--line); border-radius:12px; padding:9px 10px}
+.kpi span{display:block; font-size:9.5px; letter-spacing:.11em; color:var(--mut); font-weight:700}
+.kpi b{display:block; font-size:18px; margin-top:2px; font-weight:800}
+.kpi b.ok{color:var(--ok)} .kpi b.warn{color:var(--warn)} .kpi b.bad{color:var(--bad)} .kpi b.ac{color:var(--ac2)}
+
+.sim-stage{
+  position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:#070b12; border:1px solid var(--line); border-radius:16px; padding:12px; overflow:hidden;
+}
+canvas#simCanvas{
+  max-width:100%; max-height:76vh; border-radius:12px; cursor:crosshair;
+  box-shadow:0 20px 50px rgba(0,0,0,.65);
+}
+.stage-bar{
+  width:100%; display:flex; justify-content:space-between; align-items:center;
+  font-size:11px; color:var(--mut); margin-top:8px; padding:0 4px; flex-wrap:wrap; gap:8px;
+}
+.badge{
+  display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:99px;
+  font-size:10.5px; font-weight:800; letter-spacing:.07em; background:#101926; border:1px solid var(--line);
+}
+.badge.ok{color:var(--ac); border-color:#115e59; background:#092624}
+.badge.warn{color:var(--warn); border-color:#854d0e; background:#241807}
+.badge.bad{color:var(--bad); border-color:#991b1b; background:#290d10}
+
+canvas#scopeCanvas{
+  width:100%; height:128px; background:#070b11; border:1px solid var(--line); border-radius:10px;
+}
+.logbox{
+  flex:1; min-height:175px; max-height:260px; overflow-y:auto;
+  background:#06090e; border:1px solid var(--line); border-radius:10px;
+  padding:8px; font-family:ui-monospace,Consolas,monospace; font-size:10.8px; line-height:1.45;
+}
+.log-info{color:#93c5fd} .log-ok{color:#34d399} .log-warn{color:#fbbf24} .log-bad{color:#f87171}
+.legend{display:flex; gap:12px; flex-wrap:wrap; font-size:10.5px; color:var(--mut)}
+.legend span::before{content:''; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px}
+.l-f::before{background:#2dd4bf} .l-e::before{background:#f87171} .l-b::before{background:#fbbf24}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">SC</div>
+    <div>
+      <h1>SOLAR CLEANER v2.1 — REAL-WORLD 4WD DIGITAL TWIN</h1>
+      <span>8×8 in (203.2 mm) 4WD Prototype vs. Canadian Solar 610W N-Type TOPCon (2382 × 1134 × 30 mm) · 500 Hz Rigid-Body Physics</span>
+    </div>
+  </div>
+  <div class="mode-tabs">
+    <button class="tab active v2" id="tabV2">v2.1 Precision Autopilot</button>
+    <button class="tab v1" id="tabV1">v1.0 Legacy (Buggy)</button>
+    <button class="tab man" id="tabMan">Manual (WASD / Arrows)</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <section class="panel">
+    <div class="ptitle"><span>Simulation Controls</span><span id="simClock">0.0 s</span></div>
+    <div class="btn-row">
+      <button class="act primary" id="btnStart">▶ START AUTO</button>
+      <button class="act danger" id="btnStop">■ STOP / RESET</button>
+    </div>
+    <div class="btn-row">
+      <button class="act" id="btnResetDust">↺ Re-Dust Glass</button>
+      <button class="act" id="btnClearObs">✕ Clear Obstacles</button>
+    </div>
+
+    <div class="ptitle" style="margin-top:2px"><span>Physical Array &amp; Mechanics</span></div>
+
+    <div class="ctrl">
+      <label><span>Target PV Module</span></label>
+      <select id="selPanel">
+        <option value="cs610" selected>Canadian Solar 610W TOPCon (2382×1134×30 mm)</option>
+        <option value="bench">Compact Bench Panel (1350×1150×30 mm)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label><span>Panel Tilt Angle (Gravity Slope)</span><b id="vTilt">22°</b></label>
+      <input type="range" id="slTilt" min="0" max="35" value="22">
+    </div>
+    <div class="ctrl">
+      <label><span>Glass Surface Traction (μ)</span><b id="vMu">0.85 (Dry)</b></label>
+      <select id="selMu">
+        <option value="0.85" selected>Clean Dry Glass (μ = 0.85)</option>
+        <option value="0.78">Dusty Rooftop Glass (μ = 0.78)</option>
+        <option value="0.38">Wet / Soapy Glass (μ = 0.38, ≤20°)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label><span>Edge Drop Outside Frame</span><b id="vDrop">90 mm</b></label>
+      <input type="range" id="slDrop" min="30" max="180" step="10" value="90">
+    </div>
+    <div class="ctrl">
+      <label><span>Acoustic Noise &amp; Dropouts</span><b id="vNoise">6%</b></label>
+      <input type="range" id="slNoise" min="0" max="18" value="6">
+    </div>
+    <div class="ctrl">
+      <label><span>Left HC-SR04 (GPIO 38/47) Mount</span></label>
+      <select id="selLeftMount">
+        <option value="vertical" selected>Vertical Downward Outrigger (Actual Photo)</option>
+        <option value="horizontal">Horizontal Wall-Guard (Legacy Test)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label><span>Simulation Speed</span><b id="vSimSpd">2.0×</b></label>
+      <input type="range" id="slSimSpd" min="0.5" max="6" step="0.5" value="2">
+    </div>
+
+    <div class="scale-box">
+      <b>Scale vs. 610W TOPCon (33.6 kg):</b><br>
+      Length: <b>11.72 : 1</b> (2382 / 203.2 mm)<br>
+      Width: <b>5.58 : 1</b> (1134 / 203.2 mm)<br>
+      Area: <b>65.4 : 1</b> · Mass: <b>30.0 : 1</b> (1.12 kg)<br>
+      Brush: <b>140 mm</b> -> <b>9 lanes</b> (~126 mm shift)
+    </div>
+  </section>
+
+  <section class="sim-stage">
+    <canvas id="simCanvas" width="440" height="720"></canvas>
+    <div class="stage-bar">
+      <div>State: <span class="badge ok" id="bdgPhase">IDLE</span> &nbsp; Roller: <span class="badge" id="bdgRoller">OFF</span> &nbsp; H-Bridge: <span class="badge" id="bdgBrake">COAST</span></div>
+      <div>Click glass to toggle obstacle · <b>WASD</b> Drive · <b>R</b> Roller · <b>Space</b> Brake</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="ptitle"><span>Live Physics &amp; Cleaning KPIs</span></div>
+    <div class="kpis">
+      <div class="kpi"><span>PANEL CLEANED</span><b class="ok" id="kpiCov">0.0%</b></div>
+      <div class="kpi"><span>EDGE FALLS</span><b class="ok" id="kpiFalls">0</b></div>
+      <div class="kpi"><span>SLOPE PULL / SLIP</span><b class="ac" id="kpiPhysics" style="font-size:13.5px">4.1 N · 0%</b></div>
+      <div class="kpi"><span>FRONT / LEFT</span><b id="kpiDist" style="font-size:13.5px">-- / --</b></div>
+    </div>
+
+    <div class="ptitle"><span>Ultrasonic Telemetry Scope (cm)</span><span id="kpiAborts" style="font-size:10px;color:#fbbf24">Aborts: 0</span></div>
+    <canvas id="scopeCanvas" width="310" height="128"></canvas>
+    <div class="legend">
+      <span class="l-f">Front distF</span>
+      <span class="l-e">Edge Thresh</span>
+      <span class="l-b">Baseline</span>
+    </div>
+
+    <div class="ptitle"><span>Serial Monitor Log (115200 baud)</span></div>
+    <div class="logbox" id="logBox"></div>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $ = id => document.getElementById(id);
+const canvas = $('simCanvas');
+const ctx = canvas.getContext('2d');
+const scope = $('scopeCanvas');
+const sctx = scope.getContext('2d');
+
+// Physical constants matching verified hardware photos & SolarCleaner.ino
+const GRAVITY = 9.81;
+const ROBOT_M = 1.12, ROBOT_IZ = 0.0077;
+const CHASSIS_L = 0.2032, CHASSIS_W = 0.2032;
+const W_TRACK = 0.162, L_WB = 0.118;
+const W_ROLLER = 0.140, X_ROLLER = 0.105;
+const FRONT_MX = 0.132, FRONT_MY = 0.000, FRONT_MZ = 0.060, FRONT_TILT = 12 * Math.PI / 180;
+const LEFT_MX  = 0.058, LEFT_MY  = 0.112, LEFT_MZ  = 0.065;
+const WHEEL_MIN = 90, ROLLER_MIN = 120, ROLLER_MAX = 230;
+const BEZEL_M = 0.012;
+const WHEELS_4WD = [
+  [ L_WB / 2,  W_TRACK / 2, 0],
+  [ L_WB / 2, -W_TRACK / 2, 1],
+  [-L_WB / 2,  W_TRACK / 2, 0],
+  [-L_WB / 2, -W_TRACK / 2, 1]
+];
+
+let panelCfg = { widM: 1.134, lenM: 2.382, pxPerM: 265, padX: 70, padY: 44 };
+let dustGrid = new Uint8Array(1);
+let gw = 1, gh = 1;
+const DUST_RES = 0.015; // 1.5 cm dust cell
+
+let obstacles = [{ x: 0.72, y: 1.25, r: 0.055, h: 0.045 }];
+let fwMode = 'v2';
+let simTime = 0, fallsCount = 0, falseAborts = 0, fellOff = false, peakSlip = 0;
+
+const robot = {
+  x: 0.15, y: 0.22, ang: Math.PI / 2,
+  vx: 0, vy: 0, omega: 0,
+  rollerOn: false, rollerOmega: 0, rollerKickT: -1, lastRPwm: 0,
+  braked: false, pwmL: 0, pwmR: 0,
+  rawF: 999, rawL: 999, distF: 999, distL: 999,
+  histF: [999,999,999], histL: [999,999,999],
+  lastSensorT: -1, readFrontNext: true, urgentFront: false,
+  busyUntilF: -1, busyUntilL: -1,
+  frontCount: 0, leftCount: 0,
+  autoRun: false, phase: 'IDLE', nextPhase: 'IDLE', phaseT: 0,
+  turnRight: true, cyclesLeft: 8, lane: 1, abortAfterBack: false,
+  base: 6, edgeT: 9, obsT: 4,
+  leftSurf: false, leftBase: 6, leftEdgeT: 9, leftObsT: 4,
+  calSum: 0, calCnt: 0, calMin: 999, calMax: 0, calLastF: 0, calWarmF: 3,
+  calLSum: 0, calLCnt: 0, calLMin: 999, calLMax: 0, calLastL: 0, calWarmL: 3,
+  edgeHits: 0, obsHits: 0, lastSeenF: 0,
+  leftStreak: 0, lastSeenL: 0, leftCliffAbort: false,
+  lastGlitch: false, frontSpot: null, leftSpot: null
+};
+
+let trail = [], scopeHist = [];
+const keys = {};
+
+function constrain(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
+function median3(a,b,c){ return [a,b,c].sort((x,y)=>x-y)[1]; }
+function pctToWheel(p){ return p <= 0 ? 0 : Math.floor((p - 1) * (255 - WHEEL_MIN) / 99 + WHEEL_MIN); }
+function pctToRoller(p){ return p <= 0 ? 0 : Math.floor((p - 1) * (ROLLER_MAX - ROLLER_MIN) / 99 + ROLLER_MIN); }
+
+function log(msg, cls='log-info'){
+  const box = $('logBox');
+  const d = document.createElement('div');
+  d.className = cls;
+  d.textContent = '[' + simTime.toFixed(2) + 's] ' + msg;
+  box.appendChild(d);
+  while (box.children.length > 90) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+function updatePanelScale(){
+  const mode = $('selPanel').value;
+  if (mode === 'cs610'){
+    panelCfg = { widM: 1.134, lenM: 2.382, pxPerM: 265, padX: 70, padY: 44 };
+    canvas.width = Math.round(panelCfg.widM * panelCfg.pxPerM + panelCfg.padX * 2);
+    canvas.height = Math.round(panelCfg.lenM * panelCfg.pxPerM + panelCfg.padY * 2);
+  } else {
+    panelCfg = { widM: 1.350, lenM: 1.150, pxPerM: 370, padX: 70, padY: 60 };
+    canvas.width = Math.round(panelCfg.widM * panelCfg.pxPerM + panelCfg.padX * 2);
+    canvas.height = Math.round(panelCfg.lenM * panelCfg.pxPerM + panelCfg.padY * 2);
+  }
+  gw = Math.floor(panelCfg.widM / DUST_RES);
+  gh = Math.floor(panelCfg.lenM / DUST_RES);
+  dustGrid = new Uint8Array(gw * gh);
+  dustGrid.fill(1);
+}
+
+function onPanel(x, y){
+  return x >= 0 && x <= panelCfg.widM && y >= 0 && y <= panelCfg.lenM;
+}
+
+function resetRobot(keepDust=false){
+  if (!keepDust){
+    updatePanelScale();
+    dustGrid.fill(1);
+  }
+  simTime = 0; fallsCount = 0; falseAborts = 0; fellOff = false; peakSlip = 0;
+  robot.x = 0.15; robot.y = 0.22; robot.ang = Math.PI / 2;
+  robot.vx = 0; robot.vy = 0; robot.omega = 0;
+  robot.rollerOn = false; robot.rollerOmega = 0; robot.lastRPwm = 0;
+  robot.braked = false; robot.pwmL = 0; robot.pwmR = 0;
+  robot.autoRun = false; robot.phase = 'IDLE';
+  robot.rawF = robot.rawL = robot.distF = robot.distL = 999;
+  robot.histF = [999,999,999]; robot.histL = [999,999,999];
+  robot.frontCount = 0; robot.leftCount = 0;
+  robot.lastSensorT = -1; robot.busyUntilF = -1; robot.busyUntilL = -1;
+  robot.frontSpot = null; robot.leftSpot = null;
+  trail = []; scopeHist = [];
+  $('logBox').innerHTML = '';
+  log('Ready: 8x8 in 4WD prototype on ' + ($('selPanel').value === 'cs610' ? 'Canadian Solar 610W TOPCon' : 'Bench Panel'), 'log-ok');
+  updateKpis();
+}
+
+function sampleSensor(mx, my, mz, tiltFwd, isHoriz, crosstalk, dropProb, spikeProb){
+  robot.lastGlitch = false;
+  if (crosstalk){ robot.lastGlitch = true; return Math.random() < 0.65 ? 2 : 999; }
+  if (Math.random() < dropProb){ robot.lastGlitch = true; return 999; }
+  if (Math.random() < spikeProb){ robot.lastGlitch = true; return Math.random() < 0.5 ? 1 : 2; }
+
+  const ca = Math.cos(robot.ang), sa = Math.sin(robot.ang);
+  const uxF = ca, uyF = sa, uxL = -sa, uyL = ca;
+  const sx = robot.x + mx * uxF + my * uxL;
+  const sy = robot.y + mx * uyF + my * uyL;
+
+  if (isHoriz){
+    for (let cm = 1; cm <= 100; cm++){
+      const rx = sx + cm * 0.01 * uxL, ry = sy + cm * 0.01 * uyL;
+      for (const o of obstacles){
+        if (Math.hypot(rx - o.x, ry - o.y) <= o.r) return cm;
+      }
+    }
+    return 999;
+  }
+
+  const dropM = Number($('slDrop').value) / 1000.0;
+  let minD = null, hitGx = sx, hitGy = sy, hazardHit = false;
+  for (const off of [-0.008, 0, 0.008]){
+    const ae = tiltFwd + off;
+    const pf = mz * Math.tan(ae);
+    const gx = sx + pf * uxF, gy = sy + pf * uyF;
+    if (off === 0){ hitGx = gx; hitGy = gy; }
+    let obsFound = false;
+    for (const o of obstacles){
+      if (Math.hypot(gx - o.x, gy - o.y) <= o.r + 0.015){
+        const sl = Math.max(0.004, mz - o.h) / Math.cos(ae);
+        minD = (minD === null) ? sl : Math.min(minD, sl);
+        obsFound = true; hazardHit = true; break;
+      }
+    }
+    if (!obsFound){
+      if (onPanel(gx, gy)){
+        const sl = mz / Math.cos(ae);
+        minD = (minD === null) ? sl : Math.min(minD, sl);
+      } else {
+        const sl = (mz + dropM) / Math.cos(ae);
+        minD = (minD === null) ? sl : Math.min(minD, sl);
+        hazardHit = true;
+      }
+    }
+  }
+  if (mx === FRONT_MX) robot.frontSpot = { x: hitGx, y: hitGy, hz: hazardHit };
+  else                 robot.leftSpot  = { x: hitGx, y: hitGy, hz: hazardHit };
+
+  const jit = (Math.random() - 0.5) * 0.004;
+  const us = Math.max(0.002, minD + jit) / 0.0001715;
+  if (us > 6500) return 999;
+  return Math.max(1, Math.floor((us + 29) / 58));
+}
+
+function updateSensors(){
+  const iv = fwMode === 'v1' ? 0.030 : 0.045;
+  if (simTime - robot.lastSensorT < iv) return;
+  robot.lastSensorT = simTime;
+
+  const noise = Number($('slNoise').value) / 100;
+  let doF = robot.readFrontNext;
+  if (fwMode !== 'v1' && robot.urgentFront){
+    doF = true; robot.urgentFront = false; robot.readFrontNext = false;
+  } else {
+    robot.readFrontNext = !robot.readFrontNext;
+  }
+
+  if (doF){
+    const ct = simTime < robot.busyUntilL;
+    robot.rawF = (fwMode !== 'v1' && simTime < robot.busyUntilF)
+      ? 999
+      : sampleSensor(FRONT_MX, FRONT_MY, FRONT_MZ, FRONT_TILT, false, ct, noise * 0.7, noise * 0.3);
+    if (robot.rawF === 999) robot.busyUntilF = simTime + 0.038;
+    robot.histF.shift(); robot.histF.push(robot.rawF);
+    robot.distF = (fwMode !== 'v1') ? median3(...robot.histF) : robot.rawF;
+    robot.frontCount++;
+    scopeHist.push({ f: Math.min(24, robot.distF), e: Math.min(24, robot.edgeT), b: robot.base });
+    if (scopeHist.length > 130) scopeHist.shift();
+  } else {
+    const ct = simTime < robot.busyUntilF;
+    const isH = $('selLeftMount').value === 'horizontal';
+    robot.rawL = (fwMode !== 'v1' && simTime < robot.busyUntilL)
+      ? 999
+      : sampleSensor(LEFT_MX, LEFT_MY, LEFT_MZ, 0, isH, ct, noise * 0.35, noise * 0.15);
+    if (robot.rawL === 999) robot.busyUntilL = simTime + 0.038;
+    robot.histL.shift(); robot.histL.push(robot.rawL);
+    robot.distL = (fwMode !== 'v1') ? median3(...robot.histL) : robot.rawL;
+    robot.leftCount++;
+  }
+}
+
+function startAuto(){
+  if (fellOff) resetRobot(true);
+  if (fwMode === 'man'){ fwMode = 'v2'; syncTabs(); }
+  const is610 = $('selPanel').value === 'cs610';
+  robot.autoRun = true; robot.phase = 'A_CAL'; robot.phaseT = simTime;
+  robot.turnRight = true;
+  robot.cyclesLeft = is610 ? 9 : 4;
+  robot.lane = 1; robot.abortAfterBack = false;
+  robot.calSum = 0; robot.calCnt = 0; robot.calMin = 999; robot.calMax = 0; robot.calLastF = robot.frontCount; robot.calWarmF = 3;
+  robot.calLSum = 0; robot.calLCnt = 0; robot.calLMin = 999; robot.calLMax = 0; robot.calLastL = robot.leftCount; robot.calWarmL = 3;
+  robot.edgeHits = 0; robot.obsHits = 0; robot.lastSeenF = robot.frontCount;
+  robot.leftStreak = 0; robot.lastSeenL = robot.leftCount; robot.leftCliffAbort = false;
+
+  if (fwMode === 'v1'){
+    robot.rollerOn = true; robot.braked = false;
+    log('v1.0 AUTO: calibrating (roller ON, wheels COASTING)...', 'log-warn');
+  } else {
+    robot.rollerOn = false; robot.braked = true;
+    log('v2.1 AUTO: motionless braked calibration (1.8 s)...', 'log-ok');
+  }
+}
+
+function stepV1(){
+  const el = (simTime - robot.phaseT) * 1000;
+  const spd = pctToWheel(60);
+  robot.braked = false;
+  if (robot.phase === 'A_CAL'){
+    robot.pwmL = robot.pwmR = 0;
+    if (robot.distF > 0 && robot.distF < 400){ robot.calSum += robot.distF; robot.calCnt++; }
+    if (el >= 1500){
+      if (robot.calCnt === 0){ robot.rollerOn = false; robot.autoRun = false; robot.phase = 'CAL_FAIL'; return; }
+      robot.base = Math.floor(robot.calSum / robot.calCnt);
+      robot.edgeT = Math.max(12, robot.base + 3);
+      robot.obsT = Math.max(2, Math.min(5, robot.base - 2));
+      log(`v1.0 Cal: base=${robot.base}cm, edge>${robot.edgeT}cm (rigid 12cm floor!), obs<${robot.obsT}cm`, 'log-warn');
+      robot.phase = 'A_FWD'; robot.phaseT = simTime; robot.edgeHits = 0; robot.lastSeenF = robot.frontCount;
+    }
+    return;
+  }
+  if (robot.phase === 'A_FWD'){
+    if (robot.frontCount !== robot.lastSeenF){
+      robot.lastSeenF = robot.frontCount;
+      robot.edgeHits = ((robot.distF === 999) || (robot.distF > robot.edgeT)) ? (robot.edgeHits + 1) : 0;
+    }
+    const obs = (robot.distF > 0 && robot.distF < robot.obsT);
+    if (robot.edgeHits >= 2 || obs){
+      if (obs && robot.lastGlitch){ falseAborts++; log(`v1.0 FALSE OBSTACLE ABORT (distF=${robot.distF}cm)!`, 'log-bad'); }
+      else log(`v1.0 STOP: ${obs?'OBS':'EDGE'} distF=${robot.distF}cm`, 'log-warn');
+      robot.pwmL = robot.pwmR = 0; robot.edgeHits = 0;
+      robot.phase = 'A_BACK'; robot.phaseT = simTime; return;
+    }
+    const bias = ((robot.distL === 999) || (robot.distL > 10) || (robot.distL > 0 && robot.distL < 3)) ? Math.floor(spd / 3) : 0;
+    robot.pwmL = constrain(spd + bias, -255, 255);
+    robot.pwmR = constrain(spd - bias, -255, 255);
+    if (el > 1200){ robot.pwmL = robot.pwmR = 0; robot.phase = 'A_TURN1'; robot.phaseT = simTime; }
+    return;
+  }
+  if (robot.phase === 'A_BACK'){
+    if (el > 400){ robot.pwmL = robot.pwmR = 0; robot.phase = 'A_TURN1'; robot.phaseT = simTime; return; }
+    robot.pwmL = robot.pwmR = -spd; return;
+  }
+  if (robot.phase === 'A_TURN1'){
+    if (el > 600){
+      robot.pwmL = robot.pwmR = 0; robot.turnRight = !robot.turnRight; robot.cyclesLeft--;
+      if (robot.cyclesLeft <= 0){ robot.rollerOn = false; robot.autoRun = false; robot.phase = 'IDLE'; log('v1.0 Patrol ended.', 'log-warn'); }
+      else { robot.lane++; robot.edgeHits = 0; robot.lastSeenF = robot.frontCount; robot.phase = 'A_FWD'; robot.phaseT = simTime; }
+      return;
+    }
+    robot.pwmL = robot.turnRight ? spd : -spd;
+    robot.pwmR = robot.turnRight ? -spd : spd;
+  }
+}
+
+function stepV2(){
+  const el = (simTime - robot.phaseT) * 1000;
+  const cruise = pctToWheel(55), turnSpd = pctToWheel(76);
+  const resetHz = () => {
+    robot.edgeHits = 0; robot.obsHits = 0; robot.lastSeenF = robot.frontCount; robot.urgentFront = false;
+    robot.leftStreak = 0; robot.lastSeenL = robot.leftCount; robot.leftCliffAbort = false;
+  };
+  const checkHz = () => {
+    const edgeReq = robot.rawF === 999 ? 3 : 2;
+    const obsReq  = robot.rawF <= 2    ? 3 : 2;
+    if (robot.frontCount !== robot.lastSeenF){
+      robot.lastSeenF = robot.frontCount;
+      const eNow = (robot.rawF === 999) || (robot.rawF >= robot.edgeT);
+      const oNow = (robot.rawF <= robot.obsT);
+      const prev = robot.edgeHits + robot.obsHits;
+      robot.edgeHits = eNow ? (robot.edgeHits + 1) : 0;
+      robot.obsHits  = oNow ? (robot.obsHits  + 1) : 0;
+      if (prev > 0 && robot.edgeHits === 0 && robot.obsHits === 0){
+        log('v2.1 Pre-Brake rejected noise glitch in 45 ms -> resuming lane', 'log-info');
+      }
+      if ((robot.edgeHits > 0 && robot.edgeHits < edgeReq) || (robot.obsHits > 0 && robot.obsHits < obsReq)){
+        robot.pwmL = robot.pwmR = 0; robot.braked = true; robot.urgentFront = true;
+      }
+    }
+    if (robot.edgeHits >= edgeReq || robot.obsHits >= obsReq){ robot.pwmL = robot.pwmR = 0; robot.braked = true; return 2; }
+    if (robot.edgeHits > 0 || robot.obsHits > 0){ robot.pwmL = robot.pwmR = 0; robot.braked = true; robot.urgentFront = true; return 1; }
+    return 0;
+  };
+  const leftBias = spd => {
+    if (robot.leftSurf){
+      const lE = (robot.distL === 999) || (robot.distL >= robot.leftEdgeT);
+      const lO = (robot.distL <= robot.leftObsT);
+      if (robot.leftCount !== robot.lastSeenL){
+        robot.lastSeenL = robot.leftCount;
+        robot.leftStreak = lE ? (robot.leftStreak + 1) : 0;
+        if (robot.leftStreak >= 6) robot.leftCliffAbort = true;
+      }
+      return (robot.leftStreak >= 2 || lO) ? Math.floor(spd / 4) : 0;
+    }
+    robot.leftStreak = 0; robot.leftCliffAbort = false;
+    return (robot.distL < 999 && robot.distL <= 6) ? Math.floor(spd / 5) : 0;
+  };
+
+  if (robot.phase === 'A_CAL'){
+    robot.pwmL = robot.pwmR = 0; robot.braked = true;
+    if (robot.frontCount !== robot.calLastF){
+      robot.calLastF = robot.frontCount;
+      if (robot.calWarmF > 0) robot.calWarmF--;
+      else if (robot.distF >= 1 && robot.distF <= 120){
+        robot.calSum += robot.distF; robot.calCnt++;
+        robot.calMin = Math.min(robot.calMin, robot.distF); robot.calMax = Math.max(robot.calMax, robot.distF);
+      }
+    }
+    if (robot.leftCount !== robot.calLastL){
+      robot.calLastL = robot.leftCount;
+      if (robot.calWarmL > 0) robot.calWarmL--;
+      else if (robot.distL >= 2 && robot.distL <= 35){
+        robot.calLSum += robot.distL; robot.calLCnt++;
+        robot.calLMin = Math.min(robot.calLMin, robot.distL); robot.calLMax = Math.max(robot.calLMax, robot.distL);
+      }
+    }
+    if (el >= 1800){
+      const spF = robot.calCnt > 0 ? (robot.calMax - robot.calMin) : 999;
+      if (robot.calCnt < 8 || spF > 8){ robot.autoRun = false; robot.phase = 'CAL_FAIL'; log('v2.1 CAL FAILED!', 'log-bad'); return; }
+      robot.base = Math.round(robot.calSum / robot.calCnt);
+      robot.edgeT = robot.base + constrain(spF + 2, 3, 5);
+      robot.obsT  = Math.max(1, robot.base - Math.max(2, spF + 2));
+      if (robot.obsT >= robot.base - 1) robot.obsT = Math.max(1, robot.base - 2);
+      const spL = robot.calLCnt > 0 ? (robot.calLMax - robot.calLMin) : 999;
+      if (robot.calLCnt >= 6 && spL <= 8){
+        robot.leftSurf = true;
+        robot.leftBase = Math.round(robot.calLSum / robot.calLCnt);
+        robot.leftEdgeT = robot.leftBase + constrain(spL + 2, 3, 5);
+        robot.leftObsT  = Math.max(1, robot.leftBase - 2);
+      } else {
+        robot.leftSurf = false; robot.leftBase = 0; robot.leftEdgeT = 999; robot.leftObsT = 6;
+      }
+      log(`v2.1 Cal: F=${robot.base}cm (Edge>=${robot.edgeT}, Obs<=${robot.obsT}) | L=${robot.leftSurf?'SURFACE_GUARD':'WALL_GUARD'}`, 'log-ok');
+      robot.rollerOn = true; resetHz(); robot.phase = 'A_FWD'; robot.phaseT = simTime;
+    }
+    return;
+  }
+  if (robot.phase === 'A_SETTLE'){
+    robot.pwmL = robot.pwmR = 0; robot.braked = true;
+    if (el >= 130){ resetHz(); robot.phase = robot.nextPhase; robot.phaseT = simTime; }
+    return;
+  }
+  if (robot.phase === 'A_FWD'){
+    const hz = checkHz();
+    if (hz === 2){
+      log(`v2.1 Lane ${robot.lane} confirmed ${robot.obsHits>=2?'OBSTACLE':'EDGE'} (rawF=${robot.rawF}cm) -> A_BACK`, 'log-ok');
+      resetHz(); robot.abortAfterBack = (robot.cyclesLeft <= 1);
+      robot.phase = 'A_BACK'; robot.phaseT = simTime; return;
+    }
+    if (hz === 1) return;
+    robot.braked = false;
+    const spd = el >= 200 ? cruise : Math.floor(WHEEL_MIN + (cruise - WHEEL_MIN) * (el / 200));
+    const bias = leftBias(spd);
+    if (robot.leftCliffAbort){
+      robot.pwmL = robot.pwmR = 0; robot.braked = true; resetHz();
+      robot.abortAfterBack = (robot.cyclesLeft <= 1);
+      robot.phase = 'A_BACK'; robot.phaseT = simTime;
+      log('v2.1 Left Cliff Abort -> backing up safely', 'log-warn'); return;
+    }
+    robot.pwmL = constrain(spd + bias, -255, 255);
+    robot.pwmR = constrain(spd - bias, -255, 255);
+    if (el >= 16000){
+      robot.pwmL = robot.pwmR = 0; robot.braked = true; resetHz();
+      if (robot.cyclesLeft <= 1){ robot.rollerOn = false; robot.autoRun = false; robot.phase = 'IDLE'; }
+      else { robot.phase = 'A_SETTLE'; robot.nextPhase = 'A_TURN1'; robot.phaseT = simTime; }
+    }
+    return;
+  }
+  if (robot.phase === 'A_BACK'){
+    robot.braked = false;
+    const uphillBack = (!robot.abortAfterBack && !robot.turnRight);
+    const backTarget = uphillBack ? 1440 : 480;
+    const backSpd = uphillBack ? pctToWheel(70) : cruise;
+    if (el >= backTarget){
+      robot.pwmL = robot.pwmR = 0; robot.braked = true;
+      if (robot.abortAfterBack || robot.cyclesLeft <= 1){
+        robot.rollerOn = false; robot.autoRun = false; robot.phase = 'IDLE';
+        log('v2.1 9-Lane S-Pattern Patrol COMPLETE — Parked safely!', 'log-ok');
+      } else {
+        robot.phase = 'A_SETTLE'; robot.nextPhase = 'A_TURN1'; robot.phaseT = simTime;
+      }
+      return;
+    }
+    robot.pwmL = robot.pwmR = -backSpd; return;
+  }
+  if (robot.phase === 'A_TURN1'){
+    robot.braked = false;
+    if (el >= 670){ robot.pwmL = robot.pwmR = 0; robot.braked = true; robot.phase = 'A_SETTLE'; robot.nextPhase = 'A_SHIFT'; robot.phaseT = simTime; return; }
+    robot.pwmL = robot.turnRight ? turnSpd : -turnSpd;
+    robot.pwmR = robot.turnRight ? -turnSpd : turnSpd; return;
+  }
+  if (robot.phase === 'A_SHIFT'){
+    const hz = checkHz();
+    if (hz === 2){
+      log('v2.1 Side boundary during A_SHIFT -> safe back-off & park', 'log-warn');
+      resetHz(); robot.abortAfterBack = true; robot.phase = 'A_BACK'; robot.phaseT = simTime; return;
+    }
+    if (hz === 1) return;
+    robot.braked = false;
+    const spd = el >= 200 ? cruise : Math.floor(WHEEL_MIN + (cruise - WHEEL_MIN) * (el / 200));
+    const bias = leftBias(spd);
+    if (robot.leftCliffAbort){
+      robot.pwmL = robot.pwmR = 0; robot.braked = true; resetHz();
+      robot.abortAfterBack = true; robot.phase = 'A_BACK'; robot.phaseT = simTime; return;
+    }
+    robot.pwmL = constrain(spd + bias, -255, 255);
+    robot.pwmR = constrain(spd - bias, -255, 255);
+    if (el >= 660){ robot.pwmL = robot.pwmR = 0; robot.braked = true; robot.phase = 'A_SETTLE'; robot.nextPhase = 'A_TURN2'; robot.phaseT = simTime; }
+    return;
+  }
+  if (robot.phase === 'A_TURN2'){
+    robot.braked = false;
+    if (el >= 670){
+      robot.turnRight = !robot.turnRight; robot.cyclesLeft--; robot.lane++;
+      robot.pwmL = robot.pwmR = 0; robot.braked = true;
+      if (robot.cyclesLeft <= 0){ robot.rollerOn = false; robot.autoRun = false; robot.phase = 'IDLE'; }
+      else { robot.phase = 'A_SETTLE'; robot.nextPhase = 'A_FWD'; robot.phaseT = simTime; }
+      return;
+    }
+    robot.pwmL = robot.turnRight ? turnSpd : -turnSpd;
+    robot.pwmR = robot.turnRight ? -turnSpd : turnSpd;
+  }
+}
+
+function stepPhysics(dt){
+  simTime += dt;
+  updateSensors();
+
+  if (robot.autoRun){
+    if (fwMode === 'v1') stepV1(); else stepV2();
+  } else if (fwMode === 'man'){
+    const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const trn = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    robot.pwmL = constrain(fwd * 200 + trn * 165, -255, 255);
+    robot.pwmR = constrain(fwd * 200 - trn * 165, -255, 255);
+    robot.braked = (fwd === 0 && trn === 0);
+  }
+
+  const theta = Number($('slTilt').value) * Math.PI / 180;
+  const mu = Number($('selMu').value);
+  const N = ROBOT_M * GRAVITY * Math.cos(theta);
+  const FgSlope = ROBOT_M * GRAVITY * Math.sin(theta);
+  const fCapWheel = mu * N / 4.0;
+
+  const ca = Math.cos(robot.ang), sa = Math.sin(robot.ang);
+  const vFwd = robot.vx * ca + robot.vy * sa;
+  const vLat = -robot.vx * sa + robot.vy * ca;
+
+  const rPwm = robot.rollerOn ? pctToRoller(80) : 0;
+  if (rPwm > 0 && robot.lastRPwm === 0) robot.rollerKickT = simTime;
+  robot.lastRPwm = rPwm;
+  const rEff = (rPwm > 0 && (simTime - robot.rollerKickT) < 0.15) ? ROLLER_MAX : rPwm;
+  const tgtRO = rEff >= ROLLER_MIN ? (rEff / 255) : 0;
+  robot.rollerOmega += (tgtRO - robot.rollerOmega) * Math.min(1, dt * 18);
+
+  let fBodyFwd = -FgSlope * sa;
+  let fBodyLat = -FgSlope * ca;
+  let tauZ = 0;
+
+  for (const [xi, yi, side] of WHEELS_4WD){
+    const vXi = vFwd - robot.omega * yi;
+    const vYi = vLat + robot.omega * xi;
+    const pwmS = side === 0 ? robot.pwmL : robot.pwmR;
+    let fX = 0, fY = 0;
+    if (robot.braked){
+      const sm = Math.hypot(vXi, vYi);
+      if (sm > 1e-6){
+        const fm = Math.min(180 * sm, fCapWheel);
+        fX = -fm * (vXi / sm);
+        fY = -fm * (vYi / sm);
+      }
+    } else if (Math.abs(pwmS) < WHEEL_MIN){
+      fX = -0.035 * Math.tanh(vXi / 0.01);
+      fY = -Math.min(95 * Math.abs(vYi), fCapWheel) * Math.sign(vYi);
+    } else {
+      const vw = (pwmS / 255) * 0.34;
+      const sx = vXi - vw, sy = vYi;
+      const sm = Math.hypot(sx, sy);
+      if (sm > 1e-6){
+        const fm = Math.min(95 * sm, fCapWheel);
+        fX = constrain(-fm * (sx / sm), -2.5, 2.5);
+        fY = -fm * (sy / sm);
+      }
+    }
+    fBodyFwd += fX;
+    fBodyLat += fY;
+    tauZ += xi * fY - yi * fX;
+  }
+
+  if (!robot.braked && Math.abs(robot.pwmL) >= WHEEL_MIN){
+    const vt = (robot.pwmL / 255) * 0.34;
+    const vCL = vFwd - robot.omega * (W_TRACK / 2);
+    if (Math.abs(vt) > 0.05) peakSlip = Math.max(peakSlip, Math.min(100, Math.abs(vt - vCL) / Math.abs(vt) * 100));
+  }
+
+  let fRoller = 0;
+  if (robot.rollerOmega > 0.1){
+    fRoller = (!robot.braked && Math.abs(robot.pwmL) < WHEEL_MIN && Math.abs(robot.pwmR) < WHEEL_MIN)
+      ? 0.25 * robot.rollerOmega
+      : -0.28 * robot.rollerOmega * Math.tanh(vFwd / 0.03);
+  }
+  fBodyFwd += fRoller;
+
+  const aFwd = fBodyFwd / ROBOT_M, aLat = fBodyLat / ROBOT_M;
+  robot.vx += (aFwd * ca - aLat * sa) * dt;
+  robot.vy += (aFwd * sa + aLat * ca) * dt;
+  robot.omega += (tauZ / ROBOT_IZ) * dt;
+
+  robot.x += robot.vx * dt;
+  robot.y += robot.vy * dt;
+  robot.ang += robot.omega * dt;
+
+  for (const o of obstacles){
+    const d = Math.hypot(robot.x - o.x, robot.y - o.y);
+    const ms = o.r + 0.095;
+    if (d < ms && d > 1e-6){
+      robot.x = o.x + (robot.x - o.x) / d * ms;
+      robot.y = o.y + (robot.y - o.y) / d * ms;
+      robot.vx *= 0.2; robot.vy *= 0.2;
+    }
+  }
+
+  if (!onPanel(robot.x, robot.y) && !fellOff){
+    fellOff = true; fallsCount++;
+    robot.autoRun = false; robot.rollerOn = false; robot.pwmL = robot.pwmR = 0; robot.phase = 'FELL OFF!';
+    log('CRITICAL FAILURE: Robot slipped/drove off solar panel edge!', 'log-bad');
+  }
+
+  if (robot.rollerOmega > 0.2 && onPanel(robot.x, robot.y)){
+    const rx = robot.x + X_ROLLER * ca, ry = robot.y + X_ROLLER * sa;
+    const lx = -sa, ly = ca;
+    for (let s = -W_ROLLER / 2; s <= W_ROLLER / 2; s += 0.012){
+      const gx = Math.floor((rx + s * lx) / DUST_RES);
+      const gy = Math.floor((ry + s * ly) / DUST_RES);
+      for (let dy = -1; dy <= 1; dy++){
+        for (let dx = -1; dx <= 1; dx++){
+          const cx = gx + dx, cy = gy + dy;
+          if (cx >= 0 && cx < gw && cy >= 0 && cy < gh) dustGrid[cy * gw + cx] = 0;
+        }
+      }
+    }
+  }
+
+  if (trail.length === 0 || Math.hypot(robot.x - trail[trail.length-1].x, robot.y - trail[trail.length-1].y) > 0.018){
+    trail.push({ x: robot.x, y: robot.y });
+    if (trail.length > 2600) trail.shift();
+  }
+}
+
+function toPx(mx, my){
+  // World +Y = North (upward on screen -> smaller canvas Y)
+  return [
+    panelCfg.padX + mx * panelCfg.pxPerM,
+    panelCfg.padY + (panelCfg.lenM - my) * panelCfg.pxPerM
+  ];
+}
+
+function drawScene(){
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#090e17';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const [px0, pyTop] = toPx(0, panelCfg.lenM);
+  const pw = panelCfg.widM * panelCfg.pxPerM;
+  const ph = panelCfg.lenM * panelCfg.pxPerM;
+
+  // Drop shadow scaled by roof rail drop
+  const dropPx = Math.min(28, Number($('slDrop').value) * 0.14);
+  ctx.fillStyle = 'rgba(0,0,0,0.68)';
+  ctx.fillRect(px0 + dropPx, pyTop + dropPx, pw, ph);
+
+  // PV glass gradient
+  const g = ctx.createLinearGradient(px0, pyTop, px0 + pw, pyTop + ph);
+  g.addColorStop(0, '#0d2b52'); g.addColorStop(0.5, '#133a6b'); g.addColorStop(1, '#0a203d');
+  ctx.fillStyle = g;
+  ctx.fillRect(px0, pyTop, pw, ph);
+
+  // PV cell busbars
+  ctx.strokeStyle = 'rgba(147,197,253,0.16)'; ctx.lineWidth = 1;
+  for (let x = 0; x <= panelCfg.widM; x += panelCfg.widM / 6){
+    const [cx] = toPx(x, 0);
+    ctx.beginPath(); ctx.moveTo(cx, pyTop); ctx.lineTo(cx, pyTop + ph); ctx.stroke();
+  }
+  for (let y = 0; y <= panelCfg.lenM; y += panelCfg.lenM / 12){
+    const [, cy] = toPx(0, y);
+    ctx.beginPath(); ctx.moveTo(px0, cy); ctx.lineTo(px0 + pw, cy); ctx.stroke();
+  }
+
+  // Dust overlay
+  const cellPx = DUST_RES * panelCfg.pxPerM;
+  ctx.fillStyle = 'rgba(182,160,124,0.40)';
+  for (let gy = 0; gy < gh; gy++){
+    for (let gx = 0; gx < gw; gx++){
+      if (dustGrid[gy * gw + gx]){
+        ctx.fillRect(px0 + gx * cellPx, pyTop + (gh - 1 - gy) * cellPx, cellPx + 0.5, cellPx + 0.5);
+      }
+    }
+  }
+
+  // 30 mm anodized aluminum frame
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 4;
+  ctx.strokeRect(px0, pyTop, pw, ph);
+
+  // Trail
+  if (trail.length > 1){
+    ctx.beginPath();
+    const [sx0, sy0] = toPx(trail[0].x, trail[0].y);
+    ctx.moveTo(sx0, sy0);
+    for (let i = 1; i < trail.length; i++){
+      const [tx, ty] = toPx(trail[i].x, trail[i].y);
+      ctx.lineTo(tx, ty);
+    }
+    ctx.strokeStyle = fwMode === 'v1' ? 'rgba(248,113,113,0.75)' : 'rgba(45,212,191,0.8)';
+    ctx.lineWidth = 2.2; ctx.stroke();
+  }
+
+  // Obstacles
+  for (const o of obstacles){
+    const [ox, oy] = toPx(o.x, o.y);
+    const or = o.r * panelCfg.pxPerM;
+    ctx.beginPath(); ctx.arc(ox, oy, or, 0, Math.PI * 2);
+    ctx.fillStyle = '#334155'; ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#fbbf24'; ctx.stroke();
+    ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('OBS', ox, oy + 3.5);
+  }
+
+  // Sensor ground footprints
+  for (const spot of [robot.frontSpot, robot.leftSpot]){
+    if (!spot) continue;
+    const [fx, fy] = toPx(spot.x, spot.y);
+    ctx.beginPath(); ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = spot.hz ? '#f87171' : '#2dd4bf';
+    ctx.fill();
+  }
+
+  // Render exact 8x8 in 4WD hardware prototype
+  const [rx, ry] = toPx(robot.x, robot.y);
+  ctx.save();
+  ctx.translate(rx, ry);
+  // Canvas Y is down, world ang is +CCW from +X -> canvas rotate = -ang
+  ctx.rotate(-robot.ang);
+
+  const S = panelCfg.pxPerM;
+  const cL = CHASSIS_L * S, cW = CHASSIS_W * S;
+  const wDiam = 0.065 * S, wWid = 0.026 * S;
+  const wAx = (L_WB / 2) * S, wTr = (W_TRACK / 2) * S;
+
+  // 4 yellow-hub 65mm rubber tires
+  for (const wx of [-wAx, wAx]){
+    for (const wy of [-wTr, wTr]){
+      ctx.fillStyle = '#0b0f17';
+      ctx.fillRect(wx - wDiam / 2, wy - wWid / 2, wDiam, wWid);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(wx - wDiam * 0.28, wy - wWid * 0.35, wDiam * 0.56, wWid * 0.7);
+    }
+  }
+
+  // Left HC-SR04 lateral outrigger bracket (+Y is left -> -Y in canvas after -ang rotation)
+  const lmx = LEFT_MX * S, lmy = -LEFT_MY * S;
+  ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5;
+  ctx.fillRect(lmx - 6, lmy - 9, 12, 18);
+  ctx.strokeRect(lmx - 6, lmy - 9, 12, 18);
+
+  // Clear acrylic/PETG 2-deck chassis
+  ctx.fillStyle = fellOff ? 'rgba(127,29,29,0.75)' : 'rgba(148,163,184,0.28)';
+  ctx.strokeStyle = robot.braked ? '#fbbf24' : '#2dd4bf';
+  ctx.lineWidth = 2;
+  ctx.fillRect(-cL / 2, -cW / 2, cL, cW);
+  ctx.strokeRect(-cL / 2, -cW / 2, cL, cW);
+
+  // Blue rear 2S 18650 battery pack & front silver 2S pack
+  ctx.fillStyle = '#0284c7';
+  ctx.fillRect(-cL * 0.44, -cW * 0.30, cL * 0.16, cW * 0.60);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(cL * 0.16, -cW * 0.28, cL * 0.16, cW * 0.56);
+
+  // ESP32-S3 red power LED glow
+  ctx.beginPath(); ctx.arc(-cL * 0.18, 0, 3.2, 0, Math.PI * 2);
+  ctx.fillStyle = '#ef4444'; ctx.fill();
+
+  // Front 140mm brown bristle roller brush
+  const rPos = X_ROLLER * S, rWid = W_ROLLER * S;
+  ctx.fillStyle = robot.rollerOn ? '#b45309' : '#57534e';
+  ctx.strokeStyle = robot.rollerOn ? '#2dd4bf' : '#78716c';
+  ctx.lineWidth = 1.6;
+  ctx.fillRect(rPos - 0.022 * S, -rWid / 2, 0.044 * S, rWid);
+  ctx.strokeRect(rPos - 0.022 * S, -rWid / 2, 0.044 * S, rWid);
+
+  // Front HC-SR04 nose bracket
+  const fmx = FRONT_MX * S;
+  ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#2dd4bf';
+  ctx.fillRect(fmx - 5, -10, 10, 20);
+  ctx.strokeRect(fmx - 5, -10, 10, 20);
+
+  ctx.restore();
+}
+
+function drawScope(){
+  sctx.clearRect(0, 0, scope.width, scope.height);
+  if (scopeHist.length < 2) return;
+  const W = scope.width, H = scope.height;
+  const yOf = v => H - 10 - (Math.min(24, Math.max(0, v)) / 24) * (H - 20);
+  sctx.setLineDash([4,4]);
+  sctx.strokeStyle = '#fbbf2488';
+  sctx.beginPath();
+  scopeHist.forEach((p,i)=>{ const x=(i/129)*W, y=yOf(p.b); i===0?sctx.moveTo(x,y):sctx.lineTo(x,y); });
+  sctx.stroke();
+
+  sctx.strokeStyle = '#f87171aa';
+  sctx.beginPath();
+  scopeHist.forEach((p,i)=>{ const x=(i/129)*W, y=yOf(p.e); i===0?sctx.moveTo(x,y):sctx.lineTo(x,y); });
+  sctx.stroke();
+  sctx.setLineDash([]);
+
+  sctx.strokeStyle = '#2dd4bf'; sctx.lineWidth = 2;
+  sctx.beginPath();
+  scopeHist.forEach((p,i)=>{ const x=(i/129)*W, y=yOf(p.f); i===0?sctx.moveTo(x,y):sctx.lineTo(x,y); });
+  sctx.stroke();
+}
+
+function updateKpis(){
+  let cleaned = 0;
+  for (let i = 0; i < dustGrid.length; i++) if (dustGrid[i] === 0) cleaned++;
+  const pct = (cleaned / dustGrid.length) * 100;
+  const areaM2 = (panelCfg.widM * panelCfg.lenM) * (pct / 100);
+  $('kpiCov').textContent = pct.toFixed(1) + '% (' + areaM2.toFixed(2) + 'm²)';
+  $('kpiFalls').textContent = fallsCount;
+  $('kpiFalls').className = fallsCount > 0 ? 'bad' : 'ok';
+
+  const fg = (ROBOT_M * GRAVITY * Math.sin(Number($('slTilt').value) * Math.PI / 180)).toFixed(1);
+  $('kpiPhysics').textContent = `${fg} N · ${peakSlip.toFixed(0)}% slip`;
+
+  const fTxt = robot.distF >= 999 ? 'OPEN' : (robot.distF + 'cm');
+  const lTxt = robot.distL >= 999 ? 'OPEN' : (robot.distL + 'cm');
+  $('kpiDist').textContent = `${fTxt} / ${lTxt} (${robot.leftSurf?'S':'W'})`;
+  $('kpiAborts').textContent = 'False Aborts: ' + falseAborts;
+  $('simClock').textContent = simTime.toFixed(1) + ' s';
+
+  const bp = $('bdgPhase');
+  bp.textContent = robot.autoRun ? `${robot.phase} (L${robot.lane})` : robot.phase;
+  bp.className = 'badge ' + (fellOff ? 'bad' : (robot.autoRun ? 'ok' : ''));
+
+  $('bdgRoller').textContent = robot.rollerOn ? 'ON (140mm)' : 'OFF';
+  $('bdgRoller').className = 'badge ' + (robot.rollerOn ? 'ok' : '');
+
+  $('bdgBrake').textContent = robot.braked ? 'SHORT-BRAKE' : 'DRIVE / COAST';
+  $('bdgBrake').className = 'badge ' + (robot.braked ? 'warn' : '');
+}
+
+function syncTabs(){
+  $('tabV2').classList.toggle('active', fwMode === 'v2');
+  $('tabV1').classList.toggle('active', fwMode === 'v1');
+  $('tabMan').classList.toggle('active', fwMode === 'man');
+}
+$('tabV2').onclick = () => { fwMode = 'v2'; syncTabs(); resetRobot(false); };
+$('tabV1').onclick = () => { fwMode = 'v1'; syncTabs(); resetRobot(false); };
+$('tabMan').onclick = () => { fwMode = 'man'; robot.autoRun = false; robot.phase = 'MANUAL'; syncTabs(); };
+
+$('btnStart').onclick = startAuto;
+$('btnStop').onclick  = () => resetRobot(false);
+$('btnResetDust').onclick = () => dustGrid.fill(1);
+$('btnClearObs').onclick  = () => { obstacles = []; };
+$('selPanel').onchange = () => resetRobot(false);
+
+$('slTilt').addEventListener('input', () => { $('vTilt').textContent = $('slTilt').value + '°'; });
+$('slDrop').addEventListener('input', () => { $('vDrop').textContent = $('slDrop').value + ' mm'; });
+$('slNoise').addEventListener('input', () => { $('vNoise').textContent = $('slNoise').value + '%'; });
+$('slSimSpd').addEventListener('input', () => { $('vSimSpd').textContent = Number($('slSimSpd').value).toFixed(1) + '×'; });
+$('selMu').addEventListener('change', () => {
+  const v = $('selMu').value;
+  $('vMu').textContent = v + (v==='0.85'?' (Dry)':v==='0.78'?' (Dusty)':' (Wet)');
+});
+
+canvas.addEventListener('click', e => {
+  const r = canvas.getBoundingClientRect();
+  const px = (e.clientX - r.left) * (canvas.width / r.width);
+  const py = (e.clientY - r.top) * (canvas.height / r.height);
+  const mx = (px - panelCfg.padX) / panelCfg.pxPerM;
+  const my = panelCfg.lenM - (py - panelCfg.padY) / panelCfg.pxPerM;
+  const idx = obstacles.findIndex(o => Math.hypot(o.x - mx, o.y - my) <= o.r + 0.04);
+  if (idx >= 0) obstacles.splice(idx, 1);
+  else if (onPanel(mx, my)) obstacles.push({ x: mx, y: my, r: 0.055, h: 0.045 });
+});
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space'){ e.preventDefault(); robot.autoRun = false; robot.pwmL = robot.pwmR = 0; robot.rollerOn = false; robot.braked = true; return; }
+  if (e.code === 'KeyR'){ robot.rollerOn = !robot.rollerOn; return; }
+  if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+    if (fwMode !== 'man'){ fwMode = 'man'; robot.autoRun = false; robot.phase = 'MANUAL'; syncTabs(); }
+    keys[e.code] = true;
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+let lastTs = performance.now(), uiTick = 0;
+function loop(ts){
+  const rawDt = Math.min(0.04, (ts - lastTs) / 1000);
+  lastTs = ts;
+  const simDt = rawDt * Number($('slSimSpd').value);
+  const steps = Math.max(1, Math.ceil(simDt / 0.002));
+  const subDt = simDt / steps;
+  for (let i = 0; i < steps; i++) stepPhysics(subDt);
+  drawScene();
+  if (++uiTick % 3 === 0){ drawScope(); updateKpis(); }
+  requestAnimationFrame(loop);
+}
+
+resetRobot(false);
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

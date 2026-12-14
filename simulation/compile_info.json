@@ -1,0 +1,13 @@
+{
+  "fqbn": "esp32:esp32:esp32s3",
+  "exit_code": 0,
+  "flash_bytes": 1007032,
+  "flash_max_bytes": 1310720,
+  "flash_pct": 76,
+  "flash_str": "1,007,032 B (76%)",
+  "ram_bytes": 50368,
+  "ram_max_bytes": 327680,
+  "ram_pct": 15,
+  "ram_free_bytes": 277312,
+  "ram_str": "50,368 B (15%)"
+}

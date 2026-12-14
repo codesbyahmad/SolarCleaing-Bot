@@ -1,0 +1,37 @@
+# Python / build caches
+__pycache__/
+*.py[cod]
+*.pdb
+*.lib
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Local editor / OS noise
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+*~
+
+# Arduino / platform build outputs
+build/
+.cache/
+*.elf
+*.bin
+*.map
+*.hex
+
+# LaTeX intermediates (generated PDFs are tracked)
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+docs/*.lof
+docs/*.lot
+docs/*.fls
+docs/*.fdb_latexmk
+docs/*.synctex.gz

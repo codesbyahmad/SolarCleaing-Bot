@@ -1,0 +1,28 @@
+SolarCleaner v2.2 — Safe Workspace Cleanup Manifest
+===================================================
+Policy: v2.1_backup/ is NEVER touched. Only clearly temporary files,
+build caches (.pdb/.lib), __pycache__, stale duplicate charts, and
+old root/report_src report copies (rebuilt cleanly in docs/) are removed.
+
+[MOVED TO tests/]
+  MOVE: simulation\parity_test.py  ->  tests\parity_test.py
+  MOVE: simulation\fw_parity_harness.cpp  ->  tests\fw_parity_harness.cpp
+  MOVE: simulation\fw_parity_harness.exe  ->  tests\fw_parity_harness.exe
+  MOVE: simulation\override_tests.py  ->  tests\override_tests.py
+  MOVE: simulation\speed_ceiling_tests.py  ->  tests\speed_ceiling_tests.py
+
+[DELETED (temporary / caches / duplicates)]
+  DEL (FILE): simulation\chart_kpis.png
+  DEL (FILE): simulation\chart_trajectories.png
+  DEL (FILE): simulation\chart_ultrasonic.png
+  DEL (FILE): simulation\control_core.lib
+  DEL (FILE): simulation\control_core.pdb
+  DEL (FILE): simulation\fw_parity_harness.pdb
+  DEL (FILE): simulation\README.md
+  DEL (DIR ): simulation\__pycache__
+  DEL (FILE): SolarCleaner_Engineering_Report.pdf
+  DEL (FILE): SolarCleaner_Presentation.pptx
+  DEL (DIR ): report_src
+
+[MOVED TO _to_review/ (uncertain files)]
+  (none)
